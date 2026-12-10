@@ -1,0 +1,106 @@
+# RateMonitor
+
+PingPong Flowmore 汇率采集、Redis 存储与 Windows 到价提醒。
+
+```
+Chrome（你手动登录、常驻汇率页）
+   │  每 60s 读页面 DOM（不额外调接口）
+   ▼
+浏览器插件 ──POST /ingest──► NAS 服务（FastAPI）──► Redis
+                                      ▲
+                                      │ GET /latest
+                              Windows 托盘程序
+                         显示汇率 / 目标价 / 到价弹窗
+```
+
+## 目录
+
+```
+extension/                 Chrome MV3 插件（DOM 采集 + 上传）
+server/                    NAS 接收服务（FastAPI + Redis + Docker Compose）
+desktop/                   Windows 托盘程序（PySide6）
+  installer/               Inno Setup 安装包脚本
+.github/workflows/         GitHub Actions：Windows 构建 + Release
+docs/                      部署与使用说明
+```
+
+## 1. NAS 服务
+
+```bash
+cd server
+cp .env.example .env
+# 编辑 .env，把 INGEST_TOKEN 改成随机长串
+docker compose up -d --build
+curl http://127.0.0.1:8000/healthz
+```
+
+接口：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/ingest` | 插件上传汇率，需 Bearer token |
+| GET | `/latest?pair=USD_CNY` | 桌面程序读取最新汇率，需 Bearer token |
+| GET | `/healthz` | 无鉴权健康检查 |
+
+Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stream）、`:heartbeat`（TTL 180s）。
+
+## 2. Chrome 插件
+
+1. 打开 `chrome://extensions`，开启“开发者模式”。
+2. “加载已解压的扩展程序”，选择 `extension/` 目录。
+3. 点插件图标 → 设置，填写 NAS 地址（如 `http://192.168.1.10:8000`）和 Token。
+4. 保存时会请求访问该地址的权限，点“允许”。
+5. 保持 Chrome 登录 Flowmore，并常驻 `https://flowmore.pingpongx.com/main`。
+
+插件只读取页面 `.inverse-rate-text` / `.rate-p` 里的 `1 USD ≈ 6.6433 CNY`，每 60 秒上传一次；不会调用 PingPong 的汇率接口。
+
+## 3. Windows 托盘程序
+
+安装包从 GitHub Releases 下载：
+
+```
+RateMonitor-Setup-v1.0.0.exe
+```
+
+安装后：
+
+- 托盘图标显示当前汇率（保留 2 位小数），悬停显示完整汇率、目标价和更新时间。
+- 右键菜单：设置、立即刷新、检查更新、打开日志目录、退出。
+- 设置目标汇率后，当前价 ≥ 目标价会弹出托盘通知 + 置顶小窗；默认 30 分钟内不重复提醒。
+- 启动时及每 24 小时检查 GitHub 最新 Release；发现新版本会询问并下载安装包，`/SILENT` 安装后退出当前进程。
+
+配置保存在 `%APPDATA%\RateMonitor\settings.json`，日志在 `%APPDATA%\RateMonitor\app.log`。
+
+## 4. 发布与版本命名
+
+打 tag 触发 GitHub Actions（在 GitHub 的 Windows runner 上构建，不在本地编译）：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+产物：
+
+- `RateMonitor-Setup-v1.0.0.exe`（Inno Setup 安装包）
+- `RateMonitor-Extension-v1.0.0.zip`（插件打包）
+
+版本号来自 tag；`desktop/version.py` 由工作流自动写入。安装包命名固定为 `RateMonitor-Setup-v<版本>.exe`，桌面程序的更新检查按这个前缀查找资产。
+
+## 5. 安全
+
+- `INGEST_TOKEN` 三处一致：`server/.env`、插件设置、桌面程序设置。
+- Token 只保存在 NAS 环境变量、Chrome 本地存储、`%APPDATA%` 配置里；不进 Git、不进日志。
+- 服务端只做汇率读写，不涉及换汇、下单、支付等写操作。
+- 插件只读页面 DOM，不读取 Cookie，不调用登录接口。
+
+## 6. 本地开发（不构建）
+
+```bash
+python -m py_compile server/main.py desktop/app.py
+node --check extension/background.js
+node --check extension/options.js
+node --check extension/popup.js
+```
+
+构建与打包只在 GitHub Actions 中进行。

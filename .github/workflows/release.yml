@@ -1,0 +1,74 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Resolve version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -like "v*") { $version = $tag.Substring(1) } else { $version = "0.0.0-dev" }
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0-dev" }
+          (Get-Content desktop/version.py -Raw) -replace '__version__ = ".*"', "__version__ = `"$version`"" | Set-Content desktop/version.py -Encoding utf8
+          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Version: $version"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r desktop/requirements.txt
+          pip install pyinstaller
+
+      - name: Build executable
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name RateMonitor --distpath desktop/dist --workpath desktop/build desktop/app.py
+          Get-ChildItem desktop/dist
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc "/DAPP_VERSION=$env:APP_VERSION" "desktop\installer\RateMonitor.iss"
+          Get-ChildItem desktop\dist\installer
+
+      - name: Package extension
+        shell: pwsh
+        run: |
+          Compress-Archive -Path extension\* -DestinationPath "desktop\dist\RateMonitor-Extension-v$env:APP_VERSION.zip" -Force
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          name: RateMonitor v${{ env.APP_VERSION }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            desktop/dist/installer/RateMonitor-Setup-v${{ env.APP_VERSION }}.exe
+            desktop/dist/RateMonitor-Extension-v${{ env.APP_VERSION }}.zip

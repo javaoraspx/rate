@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+*.spec
+
+desktop/build/
+desktop/dist/
+server/.env
+server/redis-data/
+*.log
+
+.env
+.DS_Store

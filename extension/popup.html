@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { width: 300px; margin: 0; padding: 16px; font: 13px/1.5 "Segoe UI", system-ui, sans-serif; color: #e5e7eb; background: #111827; }
+    h1 { font-size: 15px; margin: 0 0 12px; }
+    .rate { font-size: 30px; font-weight: 700; letter-spacing: .5px; margin: 4px 0; }
+    .muted { color: #9ca3af; }
+    .ok { color: #34d399; }
+    .err { color: #f87171; }
+    .row { display: flex; gap: 8px; margin-top: 14px; }
+    button { flex: 1; padding: 8px 10px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; font-size: 13px; }
+    button.secondary { background: #374151; }
+    dl { display: grid; grid-template-columns: 64px 1fr; gap: 4px 8px; margin: 10px 0 0; }
+    dt { color: #9ca3af; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>PingPong Rate Uploader</h1>
+  <div id="rate" class="rate muted">--</div>
+  <div id="status" class="muted">读取中…</div>
+  <dl>
+    <dt>币种对</dt><dd id="pair">--</dd>
+    <dt>上次上传</dt><dd id="time">--</dd>
+    <dt>服务端</dt><dd id="server">未配置</dd>
+  </dl>
+  <div class="row">
+    <button id="poll">立即采集</button>
+    <button id="options" class="secondary">设置</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
