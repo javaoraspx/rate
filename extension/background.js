@@ -3,6 +3,7 @@ const DEFAULTS = {
   token: "",
   pair: "USD_CNY",
   digits: 3,
+  intervalSeconds: 60,
   enabled: true,
   lastResult: null
 };
@@ -25,6 +26,20 @@ function setBadge(text, color) {
 function normalizeDigits(value) {
   const n = Number(value);
   return Number.isInteger(n) && n >= 1 && n <= 6 ? n : 3;
+}
+
+// Chrome 打包扩展的 alarm 最小间隔约 30 秒（Chrome 120+）。
+function normalizeInterval(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 60;
+  return Math.min(86400, Math.max(30, Math.round(n)));
+}
+
+async function scheduleAlarm() {
+  const settings = await getSettings();
+  const seconds = normalizeInterval(settings.intervalSeconds);
+  await chrome.alarms.clear(ALARM_NAME);
+  await chrome.alarms.create(ALARM_NAME, { periodInMinutes: seconds / 60 });
 }
 
 function formatRate(value, digits) {
@@ -176,17 +191,21 @@ async function poll() {
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
-  await chrome.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+  await scheduleAlarm();
   poll();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
-  await chrome.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+  await scheduleAlarm();
   poll();
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_NAME) poll();
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.intervalSeconds) scheduleAlarm();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

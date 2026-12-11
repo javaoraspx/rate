@@ -5,6 +5,7 @@ const DEFAULTS = {
   token: "",
   pair: "USD_CNY",
   digits: 3,
+  intervalSeconds: 60,
   enabled: true
 };
 
@@ -36,12 +37,19 @@ function formatRate(value, digits) {
   return Number.isFinite(n) ? n.toFixed(normalizeDigits(digits)) : "--";
 }
 
+function normalizeInterval(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 60;
+  return Math.min(86400, Math.max(30, Math.round(n)));
+}
+
 async function load() {
   const settings = await chrome.storage.local.get(DEFAULTS);
   $("serverUrl").value = settings.serverUrl || "";
   $("token").value = settings.token || "";
   $("pair").value = settings.pair || "";
   $("digits").value = normalizeDigits(settings.digits);
+  $("intervalSeconds").value = normalizeInterval(settings.intervalSeconds);
   $("enabled").checked = settings.enabled !== false;
 }
 
@@ -50,6 +58,7 @@ $("save").addEventListener("click", async () => {
   const token = $("token").value.trim();
   const pair = $("pair").value.trim().toUpperCase();
   const digits = normalizeDigits($("digits").value);
+  const intervalSeconds = normalizeInterval($("intervalSeconds").value);
 
   if (!serverUrl || !token) {
     setStatus("服务地址和 Token 都必须填写。", "err");
@@ -67,9 +76,10 @@ $("save").addEventListener("click", async () => {
       token,
       pair,
       digits,
+      intervalSeconds,
       enabled: $("enabled").checked
     });
-    setStatus("已保存。正在立即采集一次…", "ok");
+    setStatus(`已保存（每 ${intervalSeconds} 秒采集）。正在立即采集一次…`, "ok");
     chrome.runtime.sendMessage({ type: "poll-now" }, (result) => {
       if (result && result.ok) setStatus(`已保存并上传成功：${result.pair} ${formatRate(result.rate, digits)}`, "ok");
       else if (result) setStatus(`已保存，但本次上传失败：${result.error}`, "err");

@@ -70,7 +70,7 @@ Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stre
 
 1. 打开 `chrome://extensions`，开启“开发者模式”。
 2. “加载已解压的扩展程序”，选择 `extension/` 目录。
-3. 点插件图标 → 设置，填写 NAS 地址（如 `http://192.168.1.10:18622`）和 Token，并设置“显示小数位”（1–6 位，默认 3）。
+3. 点插件图标 → 设置，填写 NAS 地址（如 `http://192.168.1.10:18622`）和 Token，并设置“显示小数位”（1–6 位，默认 3）和“采集间隔”（30–86400 秒，默认 60 秒；Chrome 限制最小 30 秒，保存后立即生效）。
 4. 保存时会请求访问该地址的权限，点“允许”。
 5. 保持 Chrome 登录 Flowmore，并常驻 `https://flowmore.pingpongx.com/main`。
 

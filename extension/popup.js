@@ -5,6 +5,12 @@ function normalizeDigits(value) {
   return Number.isInteger(n) && n >= 1 && n <= 6 ? n : 3;
 }
 
+function normalizeInterval(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 60;
+  return Math.min(86400, Math.max(30, Math.round(n)));
+}
+
 function formatRate(value, digits) {
   const n = Number(value);
   return Number.isFinite(n) ? n.toFixed(normalizeDigits(digits)) : "--";
@@ -13,6 +19,7 @@ function formatRate(value, digits) {
 function render(settings) {
   const result = settings.lastResult;
   $("server").textContent = settings.serverUrl || "未配置";
+  $("interval").textContent = `${normalizeInterval(settings.intervalSeconds)} 秒`;
   if (!result) {
     $("status").textContent = "还没有采集记录";
     return;
