@@ -18,6 +18,7 @@ namespace RateMonitor
         public bool FloatingTopMost { get; set; }
         public bool ShowTaskbarText { get; set; }
         public int TaskbarRightOffset { get; set; }
+        public bool TaskbarMigratedOff { get; set; }
         public string SkippedVersion { get; set; }
 
         public static string SettingsDirectory
@@ -54,8 +55,9 @@ namespace RateMonitor
                 CheckUpdates = true,
                 ShowFloating = true,
                 FloatingTopMost = true,
-                ShowTaskbarText = true,
+                ShowTaskbarText = false,
                 TaskbarRightOffset = 260,
+                TaskbarMigratedOff = true,
                 SkippedVersion = ""
             };
         }
@@ -76,8 +78,14 @@ namespace RateMonitor
                     loaded.ShowFloating = true;
                     loaded.FloatingTopMost = true;
                 }
-                bool hasTaskbarText = json.IndexOf("ShowTaskbarText", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (!hasTaskbarText) loaded.ShowTaskbarText = true;
+                // Win11 无法真正嵌入任务栏，透明置顶文字条容易“消失”，v1.4.2 起默认关闭，
+                // 只对老配置做一次性迁移；用户之后仍可在设置里手动重新开启。
+                if (!loaded.TaskbarMigratedOff)
+                {
+                    loaded.ShowTaskbarText = false;
+                    loaded.TaskbarMigratedOff = true;
+                    loaded.Save();
+                }
                 if (loaded.TaskbarRightOffset < 60 || loaded.TaskbarRightOffset > 1000) loaded.TaskbarRightOffset = 260;
                 return loaded;
             }

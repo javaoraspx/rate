@@ -100,13 +100,20 @@ namespace RateMonitor
 
     public class FloatingForm : Form
     {
-        private readonly Label _pairLabel;
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOACTIVATE = 0x0010;
+
         private readonly Label _rateLabel;
         private readonly Label _balanceLabel;
-        private readonly Label _chartButton;
         private readonly Label _closeButton;
         private readonly ContextMenuStrip _menu;
         private readonly ToolStripMenuItem _topMostItem;
+        private readonly Timer _keepAliveTimer;
         private bool _dragging;
         private Point _dragOffset;
 
@@ -122,55 +129,35 @@ namespace RateMonitor
             ShowInTaskbar = false;
             BackColor = Color.FromArgb(17, 24, 39);
             ForeColor = Color.FromArgb(229, 231, 235);
-            Size = new Size(248, 96);
+            Size = new Size(180, 64);
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(area.Right - Width - 24, area.Bottom - Height - 60);
+            Location = new Point(area.Right - Width - 24, area.Bottom - Height - 48);
             Font = new Font("Segoe UI", 9F);
 
             MakeRounded();
 
-            _pairLabel = new Label
-            {
-                Text = "USD/CNY · 实时",
-                Location = new Point(12, 9),
-                Size = new Size(150, 18),
-                ForeColor = Color.FromArgb(156, 163, 175),
-                Font = new Font("Segoe UI", 9F)
-            };
             _rateLabel = new Label
             {
                 Text = "--",
-                Location = new Point(12, 29),
-                Size = new Size(224, 34),
+                Location = new Point(12, 8),
+                Size = new Size(150, 30),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 22F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 20F, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleLeft
             };
             _balanceLabel = new Label
             {
                 Text = "余额 --",
-                Location = new Point(12, 68),
-                Size = new Size(224, 18),
+                Location = new Point(12, 40),
+                Size = new Size(150, 16),
                 ForeColor = Color.FromArgb(156, 163, 175),
-                Font = new Font("Segoe UI", 9F)
-            };
-            _chartButton = new Label
-            {
-                Text = "图表",
-                Location = new Point(Width - 84, 8),
-                Size = new Size(40, 20),
-                ForeColor = Color.FromArgb(147, 197, 253),
                 Font = new Font("Segoe UI", 9F),
-                TextAlign = ContentAlignment.MiddleCenter,
-                Cursor = Cursors.Hand
-            };
-            _chartButton.Click += (sender, args) =>
-            {
-                if (OnOpenHistory != null) OnOpenHistory();
+                TextAlign = ContentAlignment.MiddleLeft
             };
             _closeButton = new Label
             {
                 Text = "×",
-                Location = new Point(Width - 30, 8),
+                Location = new Point(Width - 26, 4),
                 Size = new Size(20, 20),
                 ForeColor = Color.FromArgb(156, 163, 175),
                 Font = new Font("Segoe UI", 13F, FontStyle.Bold),
@@ -200,10 +187,8 @@ namespace RateMonitor
             _menu.Items.Add("隐藏悬浮窗", null, (sender, args) => HidePanel());
             ContextMenuStrip = _menu;
 
-            Controls.Add(_pairLabel);
             Controls.Add(_rateLabel);
             Controls.Add(_balanceLabel);
-            Controls.Add(_chartButton);
             Controls.Add(_closeButton);
 
             AttachDrag(this);
@@ -212,6 +197,15 @@ namespace RateMonitor
                 control.ContextMenuStrip = _menu;
                 AttachDrag(control);
             }
+
+            // 每 3 秒重新置顶一次，防止被其它置顶窗口压到下面看起来像“消失”。
+            _keepAliveTimer = new Timer { Interval = 3000 };
+            _keepAliveTimer.Tick += (sender, args) =>
+            {
+                if (IsDisposed || !Visible || !TopMost) return;
+                SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            };
+            _keepAliveTimer.Start();
         }
 
         private void HidePanel()
@@ -238,7 +232,7 @@ namespace RateMonitor
         {
             control.MouseDown += (sender, args) =>
             {
-                if (args.Button != MouseButtons.Left || control == _closeButton || control == _chartButton) return;
+                if (args.Button != MouseButtons.Left || control == _closeButton) return;
                 _dragging = true;
                 _dragOffset = new Point(args.X, args.Y);
             };
@@ -255,14 +249,21 @@ namespace RateMonitor
         {
             TopMost = value;
             _topMostItem.Checked = value;
+            if (value && Visible && !IsDisposed)
+                SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
 
         public void UpdateData(decimal rate, string pair, string balance, int digits)
         {
             string format = "0." + new string('0', digits < 1 || digits > 6 ? 3 : digits);
-            _pairLabel.Text = pair + " · 实时";
             _rateLabel.Text = rate.ToString(format, CultureInfo.InvariantCulture);
             _balanceLabel.Text = string.IsNullOrEmpty(balance) ? "余额 --" : "余额 " + balance;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _keepAliveTimer != null) _keepAliveTimer.Dispose();
+            base.Dispose(disposing);
         }
     }
 
