@@ -6,7 +6,7 @@ PingPong Flowmore 汇率采集、Redis 存储与 Windows 到价提醒。
 Chrome（你手动登录、常驻汇率页）
    │  每 60s 读页面 DOM（不额外调接口）
    ▼
-浏览器插件 ──POST /ingest──► NAS 服务（FastAPI）──► Redis
+浏览器插件 ──POST /ingest──► NAS 服务（Flask）──► Redis
                                       ▲
                                       │ GET /latest
                               Windows 托盘程序
@@ -17,7 +17,7 @@ Chrome（你手动登录、常驻汇率页）
 
 ```
 extension/                 Chrome MV3 插件（DOM 采集 + 上传）
-server/                    NAS 接收服务（FastAPI + Redis + Docker Compose）
+server/                    NAS 接收服务（Flask + Redis + Docker Compose）
 desktop/                   Windows 托盘程序（PySide6）
   installer/               Inno Setup 安装包脚本
 .github/workflows/         GitHub Actions：Windows 构建 + Release

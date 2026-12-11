@@ -1,4 +1,4 @@
-"""Rate ingest service: browser extension -> Redis.
+"""Rate ingest service (Flask): browser extension -> Redis.
 
 Endpoints
   POST /ingest   {pair, rate, captured_at?, raw?, source?}
@@ -14,13 +14,12 @@ import os
 import re
 import time
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
-from typing import Optional
+from decimal import Decimal, InvalidOperation
+from typing import Any
 
-import redis.asyncio as redis
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, field_validator
+import redis
+from flask import Flask, jsonify, request
+from werkzeug.exceptions import HTTPException
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 INGEST_TOKEN = os.getenv("INGEST_TOKEN", "")
@@ -28,65 +27,84 @@ DEFAULT_PAIR = os.getenv("DEFAULT_PAIR", "USD_CNY").upper()
 CST = timezone(timedelta(hours=8))
 PAIR_RE = re.compile(r"^[A-Z]{3}_[A-Z]{3}$")
 
-app = FastAPI(title="Rate Ingest", version="1.0.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-rds = redis.from_url(REDIS_URL, decode_responses=True)
+app = Flask(__name__)
+rds = redis.Redis.from_url(REDIS_URL, decode_responses=True)
 
 
-def require_token(authorization: Optional[str] = Header(default=None)) -> None:
+@app.after_request
+def add_cors_headers(response):
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return response
+
+
+@app.before_request
+def authenticate():
+    if request.method == "OPTIONS" or request.path == "/healthz":
+        return None
     if not INGEST_TOKEN:
-        raise HTTPException(status_code=500, detail="INGEST_TOKEN is not configured")
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="missing bearer token")
+        return jsonify(detail="INGEST_TOKEN is not configured"), 500
+    authorization = request.headers.get("Authorization", "")
+    if not authorization.startswith("Bearer "):
+        return jsonify(detail="missing bearer token"), 401
     supplied = authorization[7:].strip()
     if not hmac.compare_digest(supplied.encode("utf-8"), INGEST_TOKEN.encode("utf-8")):
-        raise HTTPException(status_code=401, detail="invalid token")
+        return jsonify(detail="invalid token"), 401
+    return None
 
 
-class IngestRequest(BaseModel):
-    pair: str = Field(min_length=7, max_length=7)
-    rate: Decimal
-    captured_at: Optional[str] = Field(default=None, max_length=64)
-    raw: Optional[str] = Field(default=None, max_length=256)
-    source: Optional[str] = Field(default=None, max_length=64)
-
-    @field_validator("pair")
-    @classmethod
-    def normalize_pair(cls, value: str) -> str:
-        value = value.strip().upper()
-        if not PAIR_RE.fullmatch(value):
-            raise ValueError("pair must look like USD_CNY")
-        return value
-
-    @field_validator("rate")
-    @classmethod
-    def validate_rate(cls, value: Decimal) -> Decimal:
-        if not value.is_finite() or value <= 0:
-            raise ValueError("rate must be a positive finite number")
-        return value
+@app.errorhandler(HTTPException)
+def handle_http_error(error: HTTPException):
+    return jsonify(detail=error.description), error.code
 
 
 def rate_key(pair: str) -> str:
     return f"pingpong:rate:{pair}"
 
 
+def parse_ingest_payload() -> dict[str, Any]:
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise ValueError("body must be a JSON object")
+
+    pair = str(payload.get("pair", "")).strip().upper()
+    if not PAIR_RE.fullmatch(pair):
+        raise ValueError("pair must look like USD_CNY")
+
+    try:
+        rate = Decimal(str(payload.get("rate")))
+    except (InvalidOperation, TypeError):
+        raise ValueError("rate must be a number") from None
+    if not rate.is_finite() or rate <= 0:
+        raise ValueError("rate must be a positive finite number")
+
+    captured_at = str(payload.get("captured_at") or datetime.now(CST).isoformat(timespec="seconds"))[:64]
+    raw = str(payload.get("raw") or f"1 {pair.split('_')[0]} ≈ {rate} {pair.split('_')[1]}")[:256]
+    source = str(payload.get("source") or "unknown")[:64]
+    return {"pair": pair, "rate": rate, "captured_at": captured_at, "raw": raw, "source": source}
+
+
 @app.post("/ingest")
-async def ingest(payload: IngestRequest, _: None = Depends(require_token)) -> dict:
-    pair = payload.pair
+def ingest():
+    try:
+        payload = parse_ingest_payload()
+    except ValueError as exc:
+        return jsonify(detail=str(exc)), 400
+
+    pair = payload["pair"]
+    rate = payload["rate"]
     key = rate_key(pair)
     meta_key = f"{key}:meta"
     hb_key = f"{key}:heartbeat"
     now_ms = int(time.time() * 1000)
-    rate_text = format(payload.rate.normalize(), "f")
+    rate_text = format(rate.normalize(), "f")
 
-    previous = await rds.hget(meta_key, "rate")
-    changed = previous is None or Decimal(previous) != payload.rate
+    previous = rds.hget(meta_key, "rate")
+    try:
+        changed = previous is None or Decimal(previous) != rate
+    except InvalidOperation:
+        changed = True
 
     pipe = rds.pipeline()
     pipe.set(key, rate_text, ex=86400)
@@ -95,9 +113,9 @@ async def ingest(payload: IngestRequest, _: None = Depends(require_token)) -> di
         mapping={
             "rate": rate_text,
             "ts": str(now_ms),
-            "captured_at": payload.captured_at or datetime.now(CST).isoformat(timespec="seconds"),
-            "source": payload.source or "unknown",
-            "raw": payload.raw or f"1 {pair.split('_')[0]} ≈ {rate_text} {pair.split('_')[1]}",
+            "captured_at": payload["captured_at"],
+            "source": payload["source"],
+            "raw": payload["raw"],
         },
     )
     pipe.set(hb_key, str(now_ms), ex=180)
@@ -108,42 +126,46 @@ async def ingest(payload: IngestRequest, _: None = Depends(require_token)) -> di
             maxlen=1440,
             approximate=True,
         )
-    await pipe.execute()
-    return {"ok": True, "pair": pair, "rate": rate_text, "changed": changed, "key": key}
+    pipe.execute()
+    return jsonify(ok=True, pair=pair, rate=rate_text, changed=changed, key=key)
 
 
 @app.get("/latest")
-async def latest(pair: str = Query(default=DEFAULT_PAIR), _: None = Depends(require_token)) -> dict:
-    pair = pair.strip().upper()
+def latest():
+    pair = request.args.get("pair", DEFAULT_PAIR).strip().upper()
     if not PAIR_RE.fullmatch(pair):
-        raise HTTPException(status_code=400, detail="invalid pair")
+        return jsonify(detail="invalid pair"), 400
     key = rate_key(pair)
-    rate_text = await rds.get(key)
-    meta = await rds.hgetall(f"{key}:meta")
+    rate_text = rds.get(key)
+    meta = rds.hgetall(f"{key}:meta")
     if rate_text is None or not meta:
-        raise HTTPException(status_code=404, detail="no rate yet")
+        return jsonify(detail="no rate yet"), 404
     try:
         ts_ms = int(meta.get("ts") or 0)
     except ValueError:
         ts_ms = 0
     age = max(0, int(time.time() * 1000 - ts_ms) // 1000)
-    return {
-        "pair": pair,
-        "rate": rate_text,
-        "ts": ts_ms,
-        "captured_at": meta.get("captured_at"),
-        "source": meta.get("source"),
-        "raw": meta.get("raw"),
-        "age_seconds": age,
-        "stale": age > 180,
-    }
+    return jsonify(
+        pair=pair,
+        rate=rate_text,
+        ts=ts_ms,
+        captured_at=meta.get("captured_at"),
+        source=meta.get("source"),
+        raw=meta.get("raw"),
+        age_seconds=age,
+        stale=age > 180,
+    )
 
 
 @app.get("/healthz")
-async def healthz() -> dict:
+def healthz():
     try:
-        await rds.ping()
-        heartbeat = await rds.get(f"{rate_key(DEFAULT_PAIR)}:heartbeat")
-        return {"ok": True, "redis": "up", "default_pair": DEFAULT_PAIR, "heartbeat": heartbeat}
+        rds.ping()
+        heartbeat = rds.get(f"{rate_key(DEFAULT_PAIR)}:heartbeat")
+        return jsonify(ok=True, redis="up", default_pair=DEFAULT_PAIR, heartbeat=heartbeat)
     except Exception as exc:  # noqa: BLE001 - health endpoint should report, not crash
-        raise HTTPException(status_code=503, detail=f"redis unavailable: {exc}") from exc
+        return jsonify(ok=False, redis="down", detail=f"redis unavailable: {exc}"), 503
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
