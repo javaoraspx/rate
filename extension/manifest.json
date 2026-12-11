@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PingPong Rate Uploader",
-  "version": "1.0.0",
+  "version": "1.1.2",
   "description": "每 60 秒读取 Flowmore 页面汇率并上传到自建 NAS 服务。",
   "permissions": ["alarms", "storage", "tabs", "scripting"],
   "host_permissions": ["https://flowmore.pingpongx.com/*"],

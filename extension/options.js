@@ -4,6 +4,7 @@ const DEFAULTS = {
   serverUrl: "",
   token: "",
   pair: "USD_CNY",
+  digits: 3,
   enabled: true
 };
 
@@ -25,11 +26,22 @@ function normalizeBaseUrl(value) {
   return String(value || "").trim().replace(/\/+$/, "");
 }
 
+function normalizeDigits(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 6 ? n : 3;
+}
+
+function formatRate(value, digits) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(normalizeDigits(digits)) : "--";
+}
+
 async function load() {
   const settings = await chrome.storage.local.get(DEFAULTS);
   $("serverUrl").value = settings.serverUrl || "";
   $("token").value = settings.token || "";
   $("pair").value = settings.pair || "";
+  $("digits").value = normalizeDigits(settings.digits);
   $("enabled").checked = settings.enabled !== false;
 }
 
@@ -37,6 +49,7 @@ $("save").addEventListener("click", async () => {
   const serverUrl = normalizeBaseUrl($("serverUrl").value);
   const token = $("token").value.trim();
   const pair = $("pair").value.trim().toUpperCase();
+  const digits = normalizeDigits($("digits").value);
 
   if (!serverUrl || !token) {
     setStatus("服务地址和 Token 都必须填写。", "err");
@@ -53,11 +66,12 @@ $("save").addEventListener("click", async () => {
       serverUrl,
       token,
       pair,
+      digits,
       enabled: $("enabled").checked
     });
     setStatus("已保存。正在立即采集一次…", "ok");
     chrome.runtime.sendMessage({ type: "poll-now" }, (result) => {
-      if (result && result.ok) setStatus(`已保存并上传成功：${result.pair} ${result.rate}`, "ok");
+      if (result && result.ok) setStatus(`已保存并上传成功：${result.pair} ${formatRate(result.rate, digits)}`, "ok");
       else if (result) setStatus(`已保存，但本次上传失败：${result.error}`, "err");
       else setStatus("已保存。", "ok");
     });
@@ -70,6 +84,7 @@ $("test").addEventListener("click", async () => {
   const serverUrl = normalizeBaseUrl($("serverUrl").value);
   const token = $("token").value.trim();
   const pair = ($("pair").value.trim() || "USD_CNY").toUpperCase();
+  const digits = normalizeDigits($("digits").value);
   if (!serverUrl) {
     setStatus("先填写服务地址。", "err");
     return;
@@ -88,7 +103,7 @@ $("test").addEventListener("click", async () => {
     }
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.detail || `latest HTTP ${response.status}`);
-    setStatus(`连接正常：${body.pair} ${body.rate}（${body.age_seconds}s 前）`, "ok");
+    setStatus(`连接正常：${body.pair} ${formatRate(body.rate, digits)}（${body.age_seconds}s 前）`, "ok");
   } catch (error) {
     setStatus(`连接失败：${error.message || error}`, "err");
   }

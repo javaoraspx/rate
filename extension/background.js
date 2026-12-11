@@ -2,6 +2,7 @@ const DEFAULTS = {
   serverUrl: "",
   token: "",
   pair: "USD_CNY",
+  digits: 3,
   enabled: true,
   lastResult: null
 };
@@ -19,6 +20,17 @@ function saveResult(result) {
 function setBadge(text, color) {
   chrome.action.setBadgeBackgroundColor({ color });
   chrome.action.setBadgeText({ text: text || "" });
+}
+
+function normalizeDigits(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 6 ? n : 3;
+}
+
+function formatRate(value, digits) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "--";
+  return n.toFixed(normalizeDigits(digits));
 }
 
 function normalizeBaseUrl(value) {
@@ -137,8 +149,9 @@ async function poll() {
       serverKey: body.key || "",
       changed: Boolean(body.changed)
     };
-    setBadge(Number(result.rate).toFixed(2).slice(0, 4), "#16a34a");
-    chrome.action.setTitle({ title: `${result.pair} ${result.rate} · 已上传` });
+    const displayRate = formatRate(result.rate, settings.digits);
+    setBadge(displayRate.slice(0, 4), "#16a34a");
+    chrome.action.setTitle({ title: `${result.pair} ${displayRate} · 已上传` });
     await saveResult(result);
     return result;
   } catch (error) {

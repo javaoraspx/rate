@@ -10,6 +10,7 @@ namespace RateMonitor
         public string Token { get; set; }
         public string Pair { get; set; }
         public double TargetRate { get; set; }
+        public int DisplayDigits { get; set; }
         public int PollInterval { get; set; }
         public int AlertCooldown { get; set; }
         public bool CheckUpdates { get; set; }
@@ -43,6 +44,7 @@ namespace RateMonitor
                 Token = "",
                 Pair = "USD_CNY",
                 TargetRate = 0,
+                DisplayDigits = 3,
                 PollInterval = 10,
                 AlertCooldown = 1800,
                 CheckUpdates = true,
@@ -58,7 +60,9 @@ namespace RateMonitor
             {
                 string json = File.ReadAllText(SettingsPath);
                 AppSettings loaded = new JavaScriptSerializer().Deserialize<AppSettings>(json);
-                return loaded ?? CreateDefault();
+                if (loaded == null) return CreateDefault();
+                if (loaded.DisplayDigits < 1 || loaded.DisplayDigits > 6) loaded.DisplayDigits = 3;
+                return loaded;
             }
             catch
             {

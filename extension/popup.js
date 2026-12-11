@@ -1,5 +1,15 @@
 const $ = (id) => document.getElementById(id);
 
+function normalizeDigits(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 6 ? n : 3;
+}
+
+function formatRate(value, digits) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(normalizeDigits(digits)) : "--";
+}
+
 function render(settings) {
   const result = settings.lastResult;
   $("server").textContent = settings.serverUrl || "未配置";
@@ -8,7 +18,7 @@ function render(settings) {
     return;
   }
   if (result.ok) {
-    $("rate").textContent = result.rate || "--";
+    $("rate").textContent = formatRate(result.rate, settings.digits);
     $("rate").className = "rate ok";
     $("status").textContent = result.changed ? "已上传 · 汇率有变化" : "已上传 · 汇率未变化";
     $("status").className = "status ok";

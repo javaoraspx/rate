@@ -31,6 +31,9 @@
   <label for="pair">币种对（留空则自动读取页面）</label>
   <input id="pair" type="text" placeholder="USD_CNY" autocomplete="off">
 
+  <label for="digits">显示小数位（1-6）</label>
+  <input id="digits" type="number" min="1" max="6" step="1" value="3">
+
   <label><input id="enabled" type="checkbox"> 启用定时上传</label>
 
   <div class="row">
@@ -43,7 +46,8 @@
     <strong>说明</strong><br>
     1. 插件只读取页面已渲染的文字，不会额外调用 PingPong 接口。<br>
     2. Token 只保存在本机 Chrome 存储中，不写进插件代码。<br>
-    3. 如果服务端使用自签 HTTPS，请先在浏览器中信任该证书。
+    3. 如果服务端使用自签 HTTPS，请先在浏览器中信任该证书。<br>
+    4. Chrome 角标最多显示 4 个字符，完整精度请在弹窗和悬停提示中查看。
   </div>
 
   <script src="options.js"></script>

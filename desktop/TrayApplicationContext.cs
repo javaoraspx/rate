@@ -86,10 +86,16 @@ namespace RateMonitor
             _pollTimer.Interval = Math.Max(3, _settings.PollInterval) * 1000;
             _pollTimer.Start();
             _targetItem.Text = _settings.TargetRate > 0
-                ? "目标汇率：" + _settings.TargetRate.ToString("0.0000", CultureInfo.InvariantCulture)
+                ? "目标汇率：" + FormatRate((decimal)_settings.TargetRate)
                 : "目标汇率：未设置";
             if (_settings.CheckUpdates) _updateTimer.Start();
             else _updateTimer.Stop();
+        }
+
+        private string FormatRate(decimal rate)
+        {
+            int digits = _settings.DisplayDigits < 1 || _settings.DisplayDigits > 6 ? 3 : _settings.DisplayDigits;
+            return rate.ToString("0." + new string('0', digits), CultureInfo.InvariantCulture);
         }
 
         private static Icon MakeIcon(string text)
@@ -102,8 +108,8 @@ namespace RateMonitor
                     using (SolidBrush brush = new SolidBrush(Color.FromArgb(15, 23, 42)))
                         graphics.FillRectangle(brush, new Rectangle(0, 0, 64, 64));
 
-                    string display = text.Length > 4 ? text.Substring(0, 4) : text;
-                    using (Font font = new Font("Segoe UI", 18F, FontStyle.Bold))
+                    float fontSize = text.Length <= 3 ? 18F : (text.Length <= 5 ? 15F : 12F);
+                    using (Font font = new Font("Segoe UI", fontSize, FontStyle.Bold))
                     using (StringFormat format = new StringFormat
                     {
                         Alignment = StringAlignment.Center,
@@ -111,7 +117,7 @@ namespace RateMonitor
                     })
                     {
                         graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
-                        graphics.DrawString(display, font, Brushes.White, new RectangleF(0, 0, 64, 64), format);
+                        graphics.DrawString(text, font, Brushes.White, new RectangleF(0, 0, 64, 64), format);
                     }
                 }
 
@@ -205,18 +211,16 @@ namespace RateMonitor
         private void UpdateRate(decimal rate, int age)
         {
             string pair = _settings.Pair;
-            string shortText = rate >= 100
-                ? Math.Round(rate, 0).ToString(CultureInfo.InvariantCulture)
-                : rate.ToString("0.00", CultureInfo.InvariantCulture);
-            SetTrayIcon(shortText);
+            string displayRate = FormatRate(rate);
+            SetTrayIcon(displayRate);
 
-            _rateItem.Text = "当前汇率：" + pair + " " + rate.ToString(CultureInfo.InvariantCulture);
+            _rateItem.Text = "当前汇率：" + pair + " " + displayRate;
             _targetItem.Text = _settings.TargetRate > 0
-                ? "目标汇率：" + _settings.TargetRate.ToString("0.0000", CultureInfo.InvariantCulture)
+                ? "目标汇率：" + FormatRate((decimal)_settings.TargetRate)
                 : "目标汇率：未设置";
             _tray.Text = _settings.TargetRate > 0
-                ? pair + " " + rate + " · 目标 " + _settings.TargetRate.ToString("0.0000", CultureInfo.InvariantCulture) + " · " + age + "s 前"
-                : pair + " " + rate + " · " + age + "s 前";
+                ? pair + " " + displayRate + " · 目标 " + FormatRate((decimal)_settings.TargetRate) + " · " + age + "s 前"
+                : pair + " " + displayRate + " · " + age + "s 前";
 
             MaybeAlert(rate, pair);
         }
@@ -240,8 +244,8 @@ namespace RateMonitor
             _alerted = true;
             _lastAlert = DateTime.Now;
 
-            string message = pair + " 当前 " + rate.ToString(CultureInfo.InvariantCulture)
-                + "，已达到目标 " + target.ToString(CultureInfo.InvariantCulture)
+            string message = pair + " 当前 " + FormatRate(rate)
+                + "，已达到目标 " + FormatRate(target)
                 + Environment.NewLine + "请打开 PingPong 查看并处理。";
             AppSettings.Log("触发到价提醒：" + message.Replace(Environment.NewLine, " "));
             _tray.ShowBalloonTip(10000, "汇率到价提醒", message, ToolTipIcon.Warning);
