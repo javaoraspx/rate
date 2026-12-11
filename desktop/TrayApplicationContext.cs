@@ -21,7 +21,7 @@ namespace RateMonitor
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr handle);
 
-        private readonly AppSettings _settings;
+        private AppSettings _settings;
         private readonly HttpClient _http;
         private readonly ContextMenuStrip _menu;
         private readonly NotifyIcon _tray;

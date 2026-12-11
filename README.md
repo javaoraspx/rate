@@ -81,7 +81,7 @@ Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stre
 安装包从 GitHub Releases 下载：
 
 ```
-RateMonitor-Setup-v1.1.0.exe
+RateMonitor-Setup-v1.1.1.exe
 ```
 
 新版桌面程序用 C# WinForms 编写，目标框架 .NET Framework 4.8（Windows 10/11 自带），不再需要 PyInstaller 打包 Python 运行时，安装包从约 50 MB 降到几 MB。
@@ -100,14 +100,14 @@ RateMonitor-Setup-v1.1.0.exe
 打 tag 触发 GitHub Actions（在 GitHub 的 Windows runner 上构建，不在本地编译）：
 
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.1.1
+git push origin v1.1.1
 ```
 
 产物：
 
-- `RateMonitor-Setup-v1.1.0.exe`（Inno Setup 安装包）
-- `RateMonitor-Extension-v1.1.0.zip`（插件打包）
+- `RateMonitor-Setup-v1.1.1.exe`（Inno Setup 安装包）
+- `RateMonitor-Extension-v1.1.1.zip`（插件打包）
 
 版本号来自 tag；`desktop/Properties/AssemblyInfo.cs` 由工作流自动写入。安装包命名固定为 `RateMonitor-Setup-v<版本>.exe`，桌面程序的更新检查按这个前缀查找资产。
 
