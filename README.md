@@ -29,10 +29,31 @@ docs/                      部署与使用说明
 ```bash
 cd server
 cp .env.example .env
-# 编辑 .env，把 INGEST_TOKEN 改成随机长串
+# 编辑 .env：
+#   REDIS_HOST / REDIS_PORT / REDIS_PASSWORD 指向你的独立 Redis 容器
+#   INGEST_TOKEN 改成随机长串
 docker compose up -d --build
-curl http://127.0.0.1:8000/healthz
+curl http://127.0.0.1:18622/healthz
 ```
+
+Redis 是独立容器时，`.env` 二选一：
+
+```dotenv
+# 推荐：分项配置，密码含 @ : / # % 也不用转义
+REDIS_HOST=redis
+REDIS_PORT=6379
+REDIS_PASSWORD=你的密码
+REDIS_DB=0
+```
+
+```dotenv
+# 备选：完整 URL（密码含特殊字符时必须 URL 编码）
+REDIS_URL=redis://:你的密码@redis:6379/0
+```
+
+- `rate-server` 和 Redis 在**同一个 compose 网络**：`REDIS_HOST` 填 Redis 的**服务名**（不是 `localhost`）。
+- 在**不同 compose / 不同容器**：先把两个容器接到同一个 Docker 网络，`REDIS_HOST` 填 Redis 容器名；或者直接用 NAS 局域网 IP + Redis 映射到宿主机的端口。
+- `localhost` / `127.0.0.1` 在 `rate-server` 容器里指向它自己，连不到 Redis。
 
 接口：
 

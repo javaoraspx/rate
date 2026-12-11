@@ -21,14 +21,37 @@ import redis
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
+REDIS_URL = os.getenv("REDIS_URL", "").strip()
+REDIS_HOST = os.getenv("REDIS_HOST", "").strip()
+REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
+REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", "")
+REDIS_DB = int(os.getenv("REDIS_DB", "0"))
 INGEST_TOKEN = os.getenv("INGEST_TOKEN", "")
 DEFAULT_PAIR = os.getenv("DEFAULT_PAIR", "USD_CNY").upper()
 CST = timezone(timedelta(hours=8))
 PAIR_RE = re.compile(r"^[A-Z]{3}_[A-Z]{3}$")
 
+
+def build_redis_client() -> redis.Redis:
+    """优先使用分项配置，避免密码里的 @ : / 等字符需要 URL 编码。"""
+    if REDIS_HOST:
+        return redis.Redis(
+            host=REDIS_HOST,
+            port=REDIS_PORT,
+            password=REDIS_PASSWORD or None,
+            db=REDIS_DB,
+            decode_responses=True,
+            socket_timeout=5,
+        )
+    return redis.Redis.from_url(
+        REDIS_URL or "redis://redis:6379/0",
+        decode_responses=True,
+        socket_timeout=5,
+    )
+
+
 app = Flask(__name__)
-rds = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+rds = build_redis_client()
 
 
 @app.after_request

@@ -1,18 +1,8 @@
 services:
-  redis:
-    image: redis:7-alpine
-    container_name: rate-redis
-    restart: always
-    command: redis-server --appendonly yes
-    volumes:
-      - ./redis-data:/data
-
   rate-server:
     build: .
     container_name: rate-server
     restart: always
     env_file: .env
     ports:
-      - "8000:8000"
-    depends_on:
-      - redis
+      - "18622:8000"
