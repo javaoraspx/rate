@@ -77,8 +77,11 @@ namespace RateMonitor
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             TopMost = true;
+            // WinForms 的 Form.BackColor 不接受带 alpha 的透明色（会抛 ArgumentException），
+            // 必须用 TransparencyKey + 一个不透明的关键色实现透明背景。
             AllowTransparency = true;
-            BackColor = Color.FromArgb(0, 0, 0, 0);
+            BackColor = Color.FromArgb(1, 2, 3);
+            TransparencyKey = Color.FromArgb(1, 2, 3);
             Font = new Font("Segoe UI", 9F);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                      ControlStyles.DoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
