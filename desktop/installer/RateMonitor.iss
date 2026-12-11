@@ -1,5 +1,5 @@
 #ifndef APP_VERSION
-  #define APP_VERSION "1.0.0"
+  #define APP_VERSION "1.1.0"
 #endif
 
 [Setup]
@@ -13,7 +13,7 @@ AppSupportURL=https://github.com/javaoraspx/rate
 DefaultDirName={autopf}\RateMonitor
 DefaultGroupName=RateMonitor
 DisableProgramGroupPage=yes
-OutputDir=..\dist\installer
+OutputDir=..\installer-output
 OutputBaseFilename=RateMonitor-Setup-v{#APP_VERSION}
 Compression=lzma2
 SolidCompression=yes
@@ -31,7 +31,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\RateMonitor.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\bin\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.xml"
 
 [Icons]
 Name: "{group}\RateMonitor"; Filename: "{app}\RateMonitor.exe"

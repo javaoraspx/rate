@@ -5,6 +5,10 @@ __pycache__/
 
 desktop/build/
 desktop/dist/
+desktop/bin/
+desktop/obj/
+desktop/installer-output/
+desktop-python-legacy/__pycache__/
 server/.env
 server/redis-data/
 *.log

@@ -1,0 +1,41 @@
+#ifndef APP_VERSION
+  #define APP_VERSION "1.0.0"
+#endif
+
+[Setup]
+AppId={{8E6B0A0E-6E9B-4C2A-9E4B-2B6C1B0D7A11}
+AppName=RateMonitor
+AppVersion={#APP_VERSION}
+AppVerName=RateMonitor v{#APP_VERSION}
+AppPublisher=javaoraspx
+AppPublisherURL=https://github.com/javaoraspx/rate
+AppSupportURL=https://github.com/javaoraspx/rate
+DefaultDirName={autopf}\RateMonitor
+DefaultGroupName=RateMonitor
+DisableProgramGroupPage=yes
+OutputDir=..\dist\installer
+OutputBaseFilename=RateMonitor-Setup-v{#APP_VERSION}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64
+ArchitecturesInstallIn64BitMode=x64
+CloseApplications=yes
+UninstallDisplayName=RateMonitor
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+
+[Files]
+Source: "..\dist\RateMonitor.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\RateMonitor"; Filename: "{app}\RateMonitor.exe"
+Name: "{autodesktop}\RateMonitor"; Filename: "{app}\RateMonitor.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\RateMonitor.exe"; Description: "Launch RateMonitor"; Flags: nowait postinstall skipifsilent

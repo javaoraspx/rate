@@ -16,10 +16,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
 
       - name: Resolve version
         shell: pwsh
@@ -27,21 +25,19 @@ jobs:
           $tag = "${{ github.ref_name }}"
           if ($tag -like "v*") { $version = $tag.Substring(1) } else { $version = "0.0.0-dev" }
           if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0-dev" }
-          (Get-Content desktop/version.py -Raw) -replace '__version__ = ".*"', "__version__ = `"$version`"" | Set-Content desktop/version.py -Encoding utf8
+          $file = "desktop/Properties/AssemblyInfo.cs"
+          $content = Get-Content $file -Raw
+          $content = $content -replace 'AssemblyVersion\("[^"]+"\)', "AssemblyVersion(`"$version.0`")"
+          $content = $content -replace 'AssemblyFileVersion\("[^"]+"\)', "AssemblyFileVersion(`"$version.0`")"
+          Set-Content $file $content -Encoding utf8
           "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Version: $version"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r desktop/requirements.txt
-          pip install pyinstaller
-
-      - name: Build executable
+      - name: Build C# tray app
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name RateMonitor --distpath desktop/dist --workpath desktop/build desktop/app.py
-          Get-ChildItem desktop/dist
+          msbuild desktop/RateMonitor.csproj /p:Configuration=Release /p:Platform=AnyCPU /t:Build /m
+          Get-ChildItem desktop\bin\Release
 
       - name: Build installer
         shell: pwsh
@@ -53,12 +49,12 @@ jobs:
           }
           if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
           & $iscc "/DAPP_VERSION=$env:APP_VERSION" "desktop\installer\RateMonitor.iss"
-          Get-ChildItem desktop\dist\installer
+          Get-ChildItem desktop\installer-output
 
       - name: Package extension
         shell: pwsh
         run: |
-          Compress-Archive -Path extension\* -DestinationPath "desktop\dist\RateMonitor-Extension-v$env:APP_VERSION.zip" -Force
+          Compress-Archive -Path extension\* -DestinationPath "desktop\installer-output\RateMonitor-Extension-v$env:APP_VERSION.zip" -Force
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -70,5 +66,5 @@ jobs:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
           files: |
-            desktop/dist/installer/RateMonitor-Setup-v${{ env.APP_VERSION }}.exe
-            desktop/dist/RateMonitor-Extension-v${{ env.APP_VERSION }}.zip
+            desktop/installer-output/RateMonitor-Setup-v${{ env.APP_VERSION }}.exe
+            desktop/installer-output/RateMonitor-Extension-v${{ env.APP_VERSION }}.zip
