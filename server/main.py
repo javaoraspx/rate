@@ -3,6 +3,7 @@
 Endpoints
   POST /ingest   {pair, rate, captured_at?, raw?, source?}
   GET  /latest   ?pair=USD_CNY
+  GET  /history  ?pair=USD_CNY&count=120
   GET  /healthz
 
 All endpoints except /healthz require: Authorization: Bearer <INGEST_TOKEN>
@@ -178,6 +179,44 @@ def latest():
         age_seconds=age,
         stale=age > 180,
     )
+
+
+@app.get("/history")
+def history():
+    pair = request.args.get("pair", DEFAULT_PAIR).strip().upper()
+    if not PAIR_RE.fullmatch(pair):
+        return jsonify(detail="invalid pair"), 400
+    try:
+        count = int(request.args.get("count", "120"))
+    except ValueError:
+        count = 120
+    count = max(2, min(1000, count))
+
+    key = rate_key(pair)
+    rows = rds.xrevrange(f"{key}:history", count=count)
+    points = []
+    for _stream_id, fields in rows:
+        rate_value = fields.get("rate")
+        if not rate_value:
+            continue
+        try:
+            ts = int(fields.get("ts") or 0)
+        except (TypeError, ValueError):
+            ts = 0
+        points.append({"rate": str(rate_value), "ts": ts})
+    points.reverse()
+
+    current = rds.get(key)
+    if current is not None:
+        meta = rds.hgetall(f"{key}:meta")
+        try:
+            current_ts = int(meta.get("ts") or int(time.time() * 1000))
+        except ValueError:
+            current_ts = int(time.time() * 1000)
+        if not points or points[-1]["rate"] != current:
+            points.append({"rate": current, "ts": current_ts})
+
+    return jsonify(pair=pair, count=len(points), points=points)
 
 
 @app.get("/healthz")

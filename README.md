@@ -62,6 +62,7 @@ REDIS_URL=redis://:你的密码@redis:6379/0
 |---|---|---|
 | POST | `/ingest` | 插件上传汇率，需 Bearer token |
 | GET | `/latest?pair=USD_CNY` | 桌面程序读取最新汇率，需 Bearer token |
+| GET | `/history?pair=USD_CNY&count=120` | 桌面程序读取历史汇率点，需 Bearer token |
 | GET | `/healthz` | 无鉴权健康检查 |
 
 Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stream）、`:heartbeat`（TTL 180s）。
@@ -81,16 +82,18 @@ Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stre
 安装包从 GitHub Releases 下载：
 
 ```
-RateMonitor-Setup-v1.1.2.exe
+RateMonitor-Setup-v1.2.0.exe
 ```
 
 新版桌面程序用 C# WinForms 编写，目标框架 .NET Framework 4.8（Windows 10/11 自带），不再需要 PyInstaller 打包 Python 运行时，安装包从约 50 MB 降到几 MB。
 
 安装后：
 
-- 托盘图标显示当前汇率（保留 2 位小数），悬停显示完整汇率、目标价和更新时间。
-- 右键菜单：设置、立即刷新、检查更新、打开日志目录、退出。
-- 设置里可配置“显示小数位”（1–6 位，默认 3）；托盘图标、菜单、悬停提示和到价提醒都按该精度显示。
+- 托盘图标显示当前汇率（按设置精度），悬停显示完整汇率、目标价和更新时间。
+- 右键菜单：悬浮窗、历史图表、设置、立即刷新、检查更新、打开日志目录、退出。
+- 桌面悬浮窗：默认显示在右下角，可拖动、可关闭；可在设置里开关“显示悬浮窗”和“置顶到所有窗口”。
+- 悬浮窗显示当前汇率、较首个历史点的涨跌（涨红跌绿）和迷你走势图；右键“历史汇率图表”可打开大图窗口。
+- 设置里可配置“显示小数位”（1–6 位，默认 3）；托盘图标、菜单、悬停提示、悬浮窗和到价提醒都按该精度显示。
 - 设置目标汇率后，当前价 ≥ 目标价会弹出托盘通知 + 置顶小窗；默认 30 分钟内不重复提醒。
 - 启动时及每 24 小时检查 GitHub 最新 Release；发现新版本会询问并下载安装包，`/SILENT` 安装后退出当前进程。
 
@@ -101,14 +104,14 @@ RateMonitor-Setup-v1.1.2.exe
 打 tag 触发 GitHub Actions（在 GitHub 的 Windows runner 上构建，不在本地编译）：
 
 ```bash
-git tag v1.1.2
-git push origin v1.1.2
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 产物：
 
-- `RateMonitor-Setup-v1.1.2.exe`（Inno Setup 安装包）
-- `RateMonitor-Extension-v1.1.2.zip`（插件打包）
+- `RateMonitor-Setup-v1.2.0.exe`（Inno Setup 安装包）
+- `RateMonitor-Extension-v1.2.0.zip`（插件打包）
 
 版本号来自 tag；`desktop/Properties/AssemblyInfo.cs` 由工作流自动写入。安装包命名固定为 `RateMonitor-Setup-v<版本>.exe`，桌面程序的更新检查按这个前缀查找资产。
 

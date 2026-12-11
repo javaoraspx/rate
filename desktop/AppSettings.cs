@@ -14,6 +14,8 @@ namespace RateMonitor
         public int PollInterval { get; set; }
         public int AlertCooldown { get; set; }
         public bool CheckUpdates { get; set; }
+        public bool ShowFloating { get; set; }
+        public bool FloatingTopMost { get; set; }
         public string SkippedVersion { get; set; }
 
         public static string SettingsDirectory
@@ -48,6 +50,8 @@ namespace RateMonitor
                 PollInterval = 10,
                 AlertCooldown = 1800,
                 CheckUpdates = true,
+                ShowFloating = true,
+                FloatingTopMost = true,
                 SkippedVersion = ""
             };
         }
@@ -62,6 +66,12 @@ namespace RateMonitor
                 AppSettings loaded = new JavaScriptSerializer().Deserialize<AppSettings>(json);
                 if (loaded == null) return CreateDefault();
                 if (loaded.DisplayDigits < 1 || loaded.DisplayDigits > 6) loaded.DisplayDigits = 3;
+                bool hasFloating = json.IndexOf("ShowFloating", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!hasFloating)
+                {
+                    loaded.ShowFloating = true;
+                    loaded.FloatingTopMost = true;
+                }
                 return loaded;
             }
             catch

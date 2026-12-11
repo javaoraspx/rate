@@ -15,6 +15,8 @@ namespace RateMonitor
         private readonly NumericUpDown _poll;
         private readonly NumericUpDown _cooldown;
         private readonly CheckBox _checkUpdates;
+        private readonly CheckBox _showFloating;
+        private readonly CheckBox _floatingTopMost;
 
         public SettingsForm(AppSettings source)
         {
@@ -25,7 +27,7 @@ namespace RateMonitor
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(500, 380);
+            ClientSize = new Size(500, 410);
             Font = new Font("Segoe UI", 9F);
 
             ToolTip tips = new ToolTip();
@@ -43,6 +45,8 @@ namespace RateMonitor
             _poll = new NumericUpDown { Minimum = 3, Maximum = 3600, Value = _draft.PollInterval, Location = new Point(150, 184), Size = new Size(150, 23) };
             _cooldown = new NumericUpDown { Minimum = 60, Maximum = 86400, Value = _draft.AlertCooldown, Location = new Point(150, 216), Size = new Size(150, 23) };
             _checkUpdates = new CheckBox { Text = "启动时检查更新", Checked = _draft.CheckUpdates, Location = new Point(150, 248), Size = new Size(300, 24) };
+            _showFloating = new CheckBox { Text = "显示桌面悬浮汇率窗", Checked = _draft.ShowFloating, Location = new Point(150, 272), Size = new Size(300, 24) };
+            _floatingTopMost = new CheckBox { Text = "悬浮窗置顶到所有窗口", Checked = _draft.FloatingTopMost, Location = new Point(150, 296), Size = new Size(300, 24) };
 
             Controls.Add(new Label { Text = "NAS 服务地址", Location = new Point(20, 27), AutoSize = true });
             Controls.Add(new Label { Text = "上传 Token", Location = new Point(20, 59), AutoSize = true });
@@ -59,9 +63,11 @@ namespace RateMonitor
             Controls.Add(_poll);
             Controls.Add(_cooldown);
             Controls.Add(_checkUpdates);
+            Controls.Add(_showFloating);
+            Controls.Add(_floatingTopMost);
 
-            Button ok = new Button { Text = "保存", DialogResult = DialogResult.OK, Location = new Point(270, 310), Size = new Size(95, 30) };
-            Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Location = new Point(380, 310), Size = new Size(95, 30) };
+            Button ok = new Button { Text = "保存", DialogResult = DialogResult.OK, Location = new Point(270, 340), Size = new Size(95, 30) };
+            Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Location = new Point(380, 340), Size = new Size(95, 30) };
             ok.Click += Ok_Click;
             Controls.Add(ok);
             Controls.Add(cancel);
@@ -77,6 +83,8 @@ namespace RateMonitor
             _draft.PollInterval = (int)_poll.Value;
             _draft.AlertCooldown = (int)_cooldown.Value;
             _draft.CheckUpdates = _checkUpdates.Checked;
+            _draft.ShowFloating = _showFloating.Checked;
+            _draft.FloatingTopMost = _floatingTopMost.Checked;
         }
 
         public AppSettings GetSettings()
