@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PingPong Rate Uploader",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "定时读取 Flowmore 页面汇率与余额并上传到自建 NAS 服务，定期刷新页面保持登录。",
   "permissions": ["alarms", "storage", "tabs", "scripting"],
   "host_permissions": ["https://flowmore.pingpongx.com/*"],

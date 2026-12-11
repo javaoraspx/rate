@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Reflection;
 using System.Windows.Forms;
 
 namespace RateMonitor
@@ -19,6 +20,7 @@ namespace RateMonitor
         private readonly CheckBox _floatingTopMost;
         private readonly CheckBox _showTaskbarText;
         private readonly NumericUpDown _taskbarOffset;
+        private readonly CheckBox _runAtStartup;
 
         public SettingsForm(AppSettings source)
         {
@@ -29,7 +31,7 @@ namespace RateMonitor
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(500, 424);
+            ClientSize = new Size(500, 472);
             Font = new Font("Segoe UI", 9F);
 
             ToolTip tips = new ToolTip();
@@ -52,6 +54,8 @@ namespace RateMonitor
             _showTaskbarText = new CheckBox { Text = "在任务栏显示汇率和余额", Checked = _draft.ShowTaskbarText, Location = new Point(150, 320), Size = new Size(300, 24) };
             _taskbarOffset = new NumericUpDown { Minimum = 60, Maximum = 1000, Value = _draft.TaskbarRightOffset < 60 || _draft.TaskbarRightOffset > 1000 ? 260 : _draft.TaskbarRightOffset, Location = new Point(150, 344), Size = new Size(150, 23) };
             tips.SetToolTip(_taskbarOffset, "自动定位失败时，文字条右边缘距任务栏右边缘的距离（默认 260）");
+            _runAtStartup = new CheckBox { Text = "开机启动", Checked = AppSettings.IsRunAtStartup(), Location = new Point(150, 372), Size = new Size(300, 24) };
+            tips.SetToolTip(_runAtStartup, "登录后自动运行 RateMonitor");
 
             Controls.Add(new Label { Text = "NAS 服务地址", Location = new Point(20, 27), AutoSize = true });
             Controls.Add(new Label { Text = "上传 Token", Location = new Point(20, 59), AutoSize = true });
@@ -73,9 +77,20 @@ namespace RateMonitor
             Controls.Add(_floatingTopMost);
             Controls.Add(_showTaskbarText);
             Controls.Add(_taskbarOffset);
+            Controls.Add(_runAtStartup);
 
-            Button ok = new Button { Text = "保存", DialogResult = DialogResult.OK, Location = new Point(270, 382), Size = new Size(95, 30) };
-            Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Location = new Point(380, 382), Size = new Size(95, 30) };
+            Version version = Assembly.GetExecutingAssembly().GetName().Version;
+            string versionText = version == null ? "未知" : version.Major + "." + version.Minor + "." + version.Build;
+            Controls.Add(new Label
+            {
+                Text = "当前版本：v" + versionText,
+                Location = new Point(20, 408),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(107, 114, 128)
+            });
+
+            Button ok = new Button { Text = "保存", DialogResult = DialogResult.OK, Location = new Point(270, 428), Size = new Size(95, 30) };
+            Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Location = new Point(380, 428), Size = new Size(95, 30) };
             ok.Click += Ok_Click;
             Controls.Add(ok);
             Controls.Add(cancel);
@@ -95,6 +110,7 @@ namespace RateMonitor
             _draft.FloatingTopMost = _floatingTopMost.Checked;
             _draft.ShowTaskbarText = _showTaskbarText.Checked;
             _draft.TaskbarRightOffset = (int)_taskbarOffset.Value;
+            _draft.RunAtStartup = _runAtStartup.Checked;
         }
 
         public AppSettings GetSettings()

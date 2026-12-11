@@ -364,11 +364,12 @@ namespace RateMonitor
                 SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
 
-        public void UpdateData(decimal rate, string pair, string balance, int digits)
+        public void UpdateData(decimal rate, string pair, string balance, int digits, bool reliable)
         {
             string format = "0." + new string('0', digits < 1 || digits > 6 ? 3 : digits);
-            _rateLabel.Text = rate.ToString(format, CultureInfo.InvariantCulture);
-            _balanceLabel.Text = string.IsNullOrEmpty(balance) ? "余额 --" : "余额 " + balance;
+            // 数据超过 60 秒视为不可靠，汇率与余额都显示 --，避免误导。
+            _rateLabel.Text = reliable ? rate.ToString(format, CultureInfo.InvariantCulture) : "--";
+            _balanceLabel.Text = !reliable || string.IsNullOrEmpty(balance) ? "余额 --" : "余额 " + balance;
         }
 
         protected override void Dispose(bool disposing)

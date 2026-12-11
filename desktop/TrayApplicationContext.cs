@@ -28,6 +28,8 @@ namespace RateMonitor
         private readonly Timer _pollTimer;
         private readonly Timer _updateTimer;
         private readonly Timer _startupUpdateTimer;
+        private readonly Timer _staleTimer;
+        private const int MaxDataAgeSeconds = 60;
         private readonly ToolStripMenuItem _rateItem;
         private readonly ToolStripMenuItem _targetItem;
         private readonly ToolStripMenuItem _floatingItem;
@@ -43,6 +45,8 @@ namespace RateMonitor
         private string _currentBalance = "";
         private int _historyPollCount;
         private decimal? _currentRate;
+        private int _lastAgeSeconds;
+        private DateTime _lastRateReceived = DateTime.MinValue;
         private bool _polling;
         private bool _updateBusy;
         private bool _alerted;
@@ -100,6 +104,11 @@ namespace RateMonitor
                 _startupUpdateTimer.Stop();
                 _ = CheckUpdatesAsync(false);
             };
+
+            // 每秒检查数据是否过期：服务端 age 或本地接收时间超过 60 秒，悬浮窗改显示 --。
+            _staleTimer = new Timer { Interval = 1000 };
+            _staleTimer.Tick += (sender, args) => RefreshFloating();
+            _staleTimer.Start();
 
             ApplySettings();
             if (_settings.ShowFloating) ShowFloating();
@@ -181,6 +190,7 @@ namespace RateMonitor
                 if (_settingsForm.ShowDialog() != DialogResult.OK) return;
                 _settings = _settingsForm.GetSettings();
                 _settings.Save();
+                AppSettings.ApplyRunAtStartup(_settings.RunAtStartup);
                 ApplySettings();
                 if (_settings.ShowFloating) ShowFloating(); else HideFloating();
                 _ = PollOnceAsync();
@@ -262,6 +272,8 @@ namespace RateMonitor
         {
             _currentRate = rate;
             _currentBalance = balance ?? "";
+            _lastAgeSeconds = age;
+            _lastRateReceived = DateTime.Now;
             string pair = _settings.Pair;
             string displayRate = FormatRate(rate);
             SetTrayIcon(displayRate);
@@ -374,10 +386,24 @@ namespace RateMonitor
             _topMostItem.Checked = value;
         }
 
+        private bool IsRateReliable()
+        {
+            if (!_currentRate.HasValue || _lastRateReceived == DateTime.MinValue) return false;
+            // 服务端采集时间超过 60 秒，或本地超过 60 秒没收到数据（网络中断），都视为不可靠。
+            return _lastAgeSeconds <= MaxDataAgeSeconds
+                && (DateTime.Now - _lastRateReceived).TotalSeconds <= MaxDataAgeSeconds;
+        }
+
         private void UpdateFloating(decimal rate, string pair, string balance)
         {
+            RefreshFloating();
+        }
+
+        private void RefreshFloating()
+        {
             if (_floating != null && !_floating.IsDisposed && _floating.Visible)
-                _floating.UpdateData(rate, pair, balance, _settings.DisplayDigits);
+                _floating.UpdateData(_currentRate ?? 0M, _settings.Pair, _currentBalance,
+                    _settings.DisplayDigits, IsRateReliable());
         }
 
         private void OpenHistory()
@@ -424,8 +450,7 @@ namespace RateMonitor
 
                 if (_historyForm != null && !_historyForm.IsDisposed && _historyForm.Visible)
                     _historyForm.UpdateData(_currentRate ?? 0M, _settings.Pair, _history, _settings.DisplayDigits);
-                if (_floating != null && !_floating.IsDisposed && _floating.Visible)
-                    _floating.UpdateData(_currentRate ?? 0M, _settings.Pair, _currentBalance, _settings.DisplayDigits);
+                RefreshFloating();
             }
             catch (Exception ex)
             {

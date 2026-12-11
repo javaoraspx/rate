@@ -83,7 +83,7 @@ Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stre
 安装包从 GitHub Releases 下载：
 
 ```
-RateMonitor-Setup-v1.4.3.exe
+RateMonitor-Setup-v1.4.4.exe
 ```
 
 新版桌面程序用 C# WinForms 编写，目标框架 .NET Framework 4.8（Windows 10/11 自带），不再需要 PyInstaller 打包 Python 运行时，安装包从约 50 MB 降到几 MB。
@@ -93,6 +93,9 @@ RateMonitor-Setup-v1.4.3.exe
 - 托盘图标显示当前汇率（按设置精度），悬停显示完整汇率、目标价和更新时间。
 - **桌面悬浮窗**（默认开启，主推）：右下角常驻，尺寸约 228×36，汇率和余额**同一行**显示，高度更薄、不挡视线；可拖动、可关闭，默认置顶到所有窗口，每 3 秒自动重新置顶，避免被其它窗口盖住后看起来“消失”。右键可切换置顶、打开历史图表、打开设置或隐藏。
 - **历史汇率图表**：标题显示当前汇率，曲线带纵轴汇率刻度和上下留白（最高/最低点不会被标题区裁掉），末端标注最新值；鼠标移到曲线上任意点会显示该点的汇率和采集时间（来自服务端 `/history` 的时间戳），并画出竖线定位。
+- **数据过期保护**：服务端采集时间或本地接收时间超过 60 秒，悬浮窗的汇率与余额即显示 `--`，避免把旧数据当成实时汇率；恢复采集后自动显示真实值。
+- **开机启动**：设置里勾选“开机启动”，登录后自动运行（写入当前用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）；取消勾选即移除。
+- **版本号**：设置窗口左下角显示当前程序版本，与 GitHub Release 标签一致。
 - **程序图标**：exe 与桌面快捷方式使用统一图标（深色底 + ¥ + 上扬曲线）。
 - 关于“嵌进任务栏”：Win11 已移除第三方 DeskBand，无法真正把文字嵌进任务栏时钟区。v1.4.2 起**默认关闭**旧的任务栏文字条（它贴在任务栏上的透明置顶窗口，容易随任务栏状态变化而消失）；如仍想在 Win10 上尝试，可在设置里手动开启，并用“任务栏右侧偏移”微调位置。
 - 右键菜单：悬浮窗、任务栏文字条、历史图表、设置、立即刷新、检查更新、打开日志目录、退出。
@@ -108,14 +111,14 @@ RateMonitor-Setup-v1.4.3.exe
 打 tag 触发 GitHub Actions（在 GitHub 的 Windows runner 上构建，不在本地编译）：
 
 ```bash
-git tag v1.4.3
-git push origin v1.4.3
+git tag v1.4.4
+git push origin v1.4.4
 ```
 
 产物：
 
-- `RateMonitor-Setup-v1.4.3.exe`（Inno Setup 安装包）
-- `RateMonitor-Extension-v1.4.3.zip`（插件打包）
+- `RateMonitor-Setup-v1.4.4.exe`（Inno Setup 安装包）
+- `RateMonitor-Extension-v1.4.4.zip`（插件打包）
 
 版本号来自 tag；`desktop/Properties/AssemblyInfo.cs` 由工作流自动写入。安装包命名固定为 `RateMonitor-Setup-v<版本>.exe`，桌面程序的更新检查按这个前缀查找资产。
 

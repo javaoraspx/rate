@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Web.Script.Serialization;
+using Microsoft.Win32;
 
 namespace RateMonitor
 {
@@ -19,7 +21,11 @@ namespace RateMonitor
         public bool ShowTaskbarText { get; set; }
         public int TaskbarRightOffset { get; set; }
         public bool TaskbarMigratedOff { get; set; }
+        public bool RunAtStartup { get; set; }
         public string SkippedVersion { get; set; }
+
+        private const string StartupRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string StartupValueName = "RateMonitor";
 
         public static string SettingsDirectory
         {
@@ -58,6 +64,7 @@ namespace RateMonitor
                 ShowTaskbarText = false,
                 TaskbarRightOffset = 260,
                 TaskbarMigratedOff = true,
+                RunAtStartup = false,
                 SkippedVersion = ""
             };
         }
@@ -92,6 +99,46 @@ namespace RateMonitor
             catch
             {
                 return CreateDefault();
+            }
+        }
+
+        // 开机启动以 HKCU\...\Run 为准；设置为唯一开关来源，避免注册表与配置不一致。
+        public static bool IsRunAtStartup()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(StartupRegistryPath, false))
+                    return key != null && key.GetValue(StartupValueName) != null;
+            }
+            catch (Exception ex)
+            {
+                Log("读取开机启动状态失败：" + ex.Message);
+                return false;
+            }
+        }
+
+        public static void ApplyRunAtStartup(bool enabled)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(StartupRegistryPath, true))
+                {
+                    if (key == null) return;
+                    if (enabled)
+                    {
+                        string exe = Assembly.GetExecutingAssembly().Location;
+                        if (string.IsNullOrEmpty(exe)) return;
+                        key.SetValue(StartupValueName, "\"" + exe + "\"");
+                    }
+                    else
+                    {
+                        key.DeleteValue(StartupValueName, false);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("设置开机启动失败：" + ex.Message);
             }
         }
 
