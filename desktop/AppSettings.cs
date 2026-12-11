@@ -16,6 +16,8 @@ namespace RateMonitor
         public bool CheckUpdates { get; set; }
         public bool ShowFloating { get; set; }
         public bool FloatingTopMost { get; set; }
+        public bool ShowTaskbarText { get; set; }
+        public int TaskbarRightOffset { get; set; }
         public string SkippedVersion { get; set; }
 
         public static string SettingsDirectory
@@ -52,6 +54,8 @@ namespace RateMonitor
                 CheckUpdates = true,
                 ShowFloating = true,
                 FloatingTopMost = true,
+                ShowTaskbarText = true,
+                TaskbarRightOffset = 260,
                 SkippedVersion = ""
             };
         }
@@ -72,6 +76,9 @@ namespace RateMonitor
                     loaded.ShowFloating = true;
                     loaded.FloatingTopMost = true;
                 }
+                bool hasTaskbarText = json.IndexOf("ShowTaskbarText", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!hasTaskbarText) loaded.ShowTaskbarText = true;
+                if (loaded.TaskbarRightOffset < 60 || loaded.TaskbarRightOffset > 1000) loaded.TaskbarRightOffset = 260;
                 return loaded;
             }
             catch

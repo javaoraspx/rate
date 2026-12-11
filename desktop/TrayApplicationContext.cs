@@ -31,11 +31,13 @@ namespace RateMonitor
         private readonly ToolStripMenuItem _rateItem;
         private readonly ToolStripMenuItem _targetItem;
         private readonly ToolStripMenuItem _floatingItem;
+        private readonly ToolStripMenuItem _taskbarItem;
         private readonly ToolStripMenuItem _topMostItem;
         private readonly ToolStripMenuItem _historyItem;
         private readonly List<decimal> _history = new List<decimal>();
 
         private FloatingForm _floating;
+        private TaskbarTextForm _taskbarForm;
         private HistoryForm _historyForm;
         private SettingsForm _settingsForm;
         private string _currentBalance = "";
@@ -55,12 +57,14 @@ namespace RateMonitor
             _rateItem = new ToolStripMenuItem("当前汇率：--") { Enabled = false };
             _targetItem = new ToolStripMenuItem("目标汇率：未设置") { Enabled = false };
             _floatingItem = new ToolStripMenuItem("显示悬浮窗");
+            _taskbarItem = new ToolStripMenuItem("任务栏显示汇率余额");
             _topMostItem = new ToolStripMenuItem("悬浮窗置顶");
             _historyItem = new ToolStripMenuItem("历史汇率图表");
             _menu.Items.Add(_rateItem);
             _menu.Items.Add(_targetItem);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(_floatingItem);
+            _menu.Items.Add(_taskbarItem);
             _menu.Items.Add(_topMostItem);
             _menu.Items.Add(_historyItem);
             _menu.Items.Add(new ToolStripSeparator());
@@ -71,6 +75,7 @@ namespace RateMonitor
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add("退出", null, (sender, args) => ExitThread());
             _floatingItem.Click += (sender, args) => ToggleFloating();
+            _taskbarItem.Click += (sender, args) => ToggleTaskbarText();
             _topMostItem.Click += (sender, args) => SetFloatingTopMost(!_settings.FloatingTopMost);
             _historyItem.Click += (sender, args) => OpenHistory();
 
@@ -110,8 +115,10 @@ namespace RateMonitor
                 ? "目标汇率：" + FormatRate((decimal)_settings.TargetRate)
                 : "目标汇率：未设置";
             _floatingItem.Checked = _settings.ShowFloating;
+            _taskbarItem.Checked = _settings.ShowTaskbarText;
             _topMostItem.Checked = _settings.FloatingTopMost;
             if (_floating != null) _floating.SetTopMost(_settings.FloatingTopMost);
+            ApplyTaskbarTextVisibility();
             if (_settings.CheckUpdates) _updateTimer.Start();
             else _updateTimer.Stop();
         }
@@ -269,7 +276,52 @@ namespace RateMonitor
                 : pair + " " + displayRate + balanceText + " · " + age + "s 前";
 
             UpdateFloating(rate, pair, _currentBalance);
+            if (_taskbarForm != null && !_taskbarForm.IsDisposed && _taskbarForm.Visible)
+                _taskbarForm.SetText(BuildTaskbarText(rate, _currentBalance));
             MaybeAlert(rate, pair);
+        }
+
+        private string BuildTaskbarText(decimal? rate, string balance)
+        {
+            string pair = (_settings.Pair ?? "USD_CNY").Replace('_', '/');
+            string rateText = rate.HasValue ? FormatRate(rate.Value) : "--";
+            string text = pair + " " + rateText;
+            if (!string.IsNullOrEmpty(balance)) text += " · 余额 " + balance;
+            return text;
+        }
+
+        private void ApplyTaskbarTextVisibility()
+        {
+            if (_settings.ShowTaskbarText)
+            {
+                if (_taskbarForm == null || _taskbarForm.IsDisposed)
+                {
+                    _taskbarForm = new TaskbarTextForm();
+                    _taskbarForm.OnHidden = () =>
+                    {
+                        _settings.ShowTaskbarText = false;
+                        _settings.Save();
+                        _taskbarItem.Checked = false;
+                    };
+                    _taskbarForm.OnOpenSettings = () => OpenSettings();
+                }
+                _taskbarForm.SetRightOffset(_settings.TaskbarRightOffset);
+                _taskbarForm.Show();
+                _taskbarForm.SetText(BuildTaskbarText(_currentRate, _currentBalance));
+                _taskbarItem.Checked = true;
+            }
+            else if (_taskbarForm != null && !_taskbarForm.IsDisposed && _taskbarForm.Visible)
+            {
+                _taskbarForm.Hide();
+                _taskbarItem.Checked = false;
+            }
+        }
+
+        private void ToggleTaskbarText()
+        {
+            _settings.ShowTaskbarText = !_settings.ShowTaskbarText;
+            _settings.Save();
+            ApplyTaskbarTextVisibility();
         }
 
         private void ShowFloating()
@@ -523,6 +575,7 @@ namespace RateMonitor
                 if (_updateTimer != null) _updateTimer.Dispose();
                 if (_startupUpdateTimer != null) _startupUpdateTimer.Dispose();
                 if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.Dispose();
+                if (_taskbarForm != null && !_taskbarForm.IsDisposed) _taskbarForm.Dispose();
                 if (_floating != null && !_floating.IsDisposed) _floating.Dispose();
                 if (_historyForm != null && !_historyForm.IsDisposed) _historyForm.Dispose();
                 if (_http != null) _http.Dispose();

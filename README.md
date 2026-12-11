@@ -11,7 +11,7 @@ Chrome（你手动登录、常驻汇率页）
                                              ▲
                                              │ GET /latest
                                      Windows 托盘程序
-                          托盘汇率 / 悬浮窗（汇率 + 余额）/ 到价弹窗
+                  托盘汇率 / 任务栏文字条（汇率 + 余额）/ 悬浮窗 / 到价弹窗
 ```
 
 ## 目录
@@ -83,7 +83,7 @@ Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stre
 安装包从 GitHub Releases 下载：
 
 ```
-RateMonitor-Setup-v1.3.0.exe
+RateMonitor-Setup-v1.4.0.exe
 ```
 
 新版桌面程序用 C# WinForms 编写，目标框架 .NET Framework 4.8（Windows 10/11 自带），不再需要 PyInstaller 打包 Python 运行时，安装包从约 50 MB 降到几 MB。
@@ -91,7 +91,9 @@ RateMonitor-Setup-v1.3.0.exe
 安装后：
 
 - 托盘图标显示当前汇率（按设置精度），悬停显示完整汇率、目标价和更新时间。
-- 右键菜单：悬浮窗、历史图表、设置、立即刷新、检查更新、打开日志目录、退出。
+- **任务栏文字条**（默认开启）：在任务栏通知区域左侧显示 `USD/CNY 6.649 · 余额 12,345.67`，像系统时间一样常驻。Win10 会找到时钟窗口精确贴靠；Win11 找不到句柄时退回通知区域定位，并可在设置里用“任务栏右侧偏移”微调。自动隐藏任务栏时文字条会跟着隐藏。
+- 右键菜单：任务栏文字条、悬浮窗、历史图表、设置、立即刷新、检查更新、打开日志目录、退出；文字条本身也支持右键隐藏或打开设置。
+- 说明：这不是 DeskBand（Win11 已不支持第三方 DeskBand），是贴在任务栏上的透明置顶窗口，Win10/Win11 通用；极端情况下可能被其他置顶窗口覆盖。
 - 桌面悬浮窗：默认在右下角，尺寸约 248×96，只显示币种、当前汇率和余额；可拖动、可关闭。
 - 悬浮窗点右上角“图表”或右键“历史图表”才打开大图窗口（涨红跌绿）；右键还可直接切换“置顶到所有窗口”、打开设置或隐藏悬浮窗。
 - 设置窗口同一时间只允许打开一个；重复点“设置…”会切到已打开的窗口，不会再弹出新实例。
@@ -106,14 +108,14 @@ RateMonitor-Setup-v1.3.0.exe
 打 tag 触发 GitHub Actions（在 GitHub 的 Windows runner 上构建，不在本地编译）：
 
 ```bash
-git tag v1.3.0
-git push origin v1.3.0
+git tag v1.4.0
+git push origin v1.4.0
 ```
 
 产物：
 
-- `RateMonitor-Setup-v1.3.0.exe`（Inno Setup 安装包）
-- `RateMonitor-Extension-v1.3.0.zip`（插件打包）
+- `RateMonitor-Setup-v1.4.0.exe`（Inno Setup 安装包）
+- `RateMonitor-Extension-v1.4.0.zip`（插件打包）
 
 版本号来自 tag；`desktop/Properties/AssemblyInfo.cs` 由工作流自动写入。安装包命名固定为 `RateMonitor-Setup-v<版本>.exe`，桌面程序的更新检查按这个前缀查找资产。
 

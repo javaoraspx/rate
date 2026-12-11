@@ -17,6 +17,8 @@ namespace RateMonitor
         private readonly CheckBox _checkUpdates;
         private readonly CheckBox _showFloating;
         private readonly CheckBox _floatingTopMost;
+        private readonly CheckBox _showTaskbarText;
+        private readonly NumericUpDown _taskbarOffset;
 
         public SettingsForm(AppSettings source)
         {
@@ -27,7 +29,7 @@ namespace RateMonitor
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(500, 410);
+            ClientSize = new Size(500, 424);
             Font = new Font("Segoe UI", 9F);
 
             ToolTip tips = new ToolTip();
@@ -47,6 +49,9 @@ namespace RateMonitor
             _checkUpdates = new CheckBox { Text = "启动时检查更新", Checked = _draft.CheckUpdates, Location = new Point(150, 248), Size = new Size(300, 24) };
             _showFloating = new CheckBox { Text = "显示桌面悬浮汇率窗", Checked = _draft.ShowFloating, Location = new Point(150, 272), Size = new Size(300, 24) };
             _floatingTopMost = new CheckBox { Text = "悬浮窗置顶到所有窗口", Checked = _draft.FloatingTopMost, Location = new Point(150, 296), Size = new Size(300, 24) };
+            _showTaskbarText = new CheckBox { Text = "在任务栏显示汇率和余额", Checked = _draft.ShowTaskbarText, Location = new Point(150, 320), Size = new Size(300, 24) };
+            _taskbarOffset = new NumericUpDown { Minimum = 60, Maximum = 1000, Value = _draft.TaskbarRightOffset < 60 || _draft.TaskbarRightOffset > 1000 ? 260 : _draft.TaskbarRightOffset, Location = new Point(150, 344), Size = new Size(150, 23) };
+            tips.SetToolTip(_taskbarOffset, "自动定位失败时，文字条右边缘距任务栏右边缘的距离（默认 260）");
 
             Controls.Add(new Label { Text = "NAS 服务地址", Location = new Point(20, 27), AutoSize = true });
             Controls.Add(new Label { Text = "上传 Token", Location = new Point(20, 59), AutoSize = true });
@@ -55,6 +60,7 @@ namespace RateMonitor
             Controls.Add(new Label { Text = "显示小数位", Location = new Point(20, 155), AutoSize = true });
             Controls.Add(new Label { Text = "轮询间隔（秒）", Location = new Point(20, 187), AutoSize = true });
             Controls.Add(new Label { Text = "提醒冷却（秒）", Location = new Point(20, 219), AutoSize = true });
+            Controls.Add(new Label { Text = "任务栏右侧偏移", Location = new Point(20, 347), AutoSize = true });
             Controls.Add(_serverUrl);
             Controls.Add(_token);
             Controls.Add(_pair);
@@ -65,9 +71,11 @@ namespace RateMonitor
             Controls.Add(_checkUpdates);
             Controls.Add(_showFloating);
             Controls.Add(_floatingTopMost);
+            Controls.Add(_showTaskbarText);
+            Controls.Add(_taskbarOffset);
 
-            Button ok = new Button { Text = "保存", DialogResult = DialogResult.OK, Location = new Point(270, 340), Size = new Size(95, 30) };
-            Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Location = new Point(380, 340), Size = new Size(95, 30) };
+            Button ok = new Button { Text = "保存", DialogResult = DialogResult.OK, Location = new Point(270, 382), Size = new Size(95, 30) };
+            Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Location = new Point(380, 382), Size = new Size(95, 30) };
             ok.Click += Ok_Click;
             Controls.Add(ok);
             Controls.Add(cancel);
@@ -85,6 +93,8 @@ namespace RateMonitor
             _draft.CheckUpdates = _checkUpdates.Checked;
             _draft.ShowFloating = _showFloating.Checked;
             _draft.FloatingTopMost = _floatingTopMost.Checked;
+            _draft.ShowTaskbarText = _showTaskbarText.Checked;
+            _draft.TaskbarRightOffset = (int)_taskbarOffset.Value;
         }
 
         public AppSettings GetSettings()
