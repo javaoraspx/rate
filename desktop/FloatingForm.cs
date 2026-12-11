@@ -205,6 +205,7 @@ namespace RateMonitor
                 }
             }
         }
+    }
 
     public class FloatingForm : Form
     {
