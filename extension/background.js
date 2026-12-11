@@ -33,6 +33,18 @@ function formatRate(value, digits) {
   return n.toFixed(normalizeDigits(digits));
 }
 
+// Chrome 角标最多 4 个字符；放不下时按可用空间四舍五入，而不是直接截断。
+function badgeText(value, digits) {
+  const full = formatRate(value, digits);
+  if (full.length <= 4) return full;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "!";
+  for (const candidate of [n.toFixed(2), n.toFixed(1), n.toFixed(0)]) {
+    if (candidate.length <= 4) return candidate;
+  }
+  return full.slice(0, 4);
+}
+
 function normalizeBaseUrl(value) {
   return String(value || "").trim().replace(/\/+$/, "");
 }
@@ -150,7 +162,7 @@ async function poll() {
       changed: Boolean(body.changed)
     };
     const displayRate = formatRate(result.rate, settings.digits);
-    setBadge(displayRate.slice(0, 4), "#16a34a");
+    setBadge(badgeText(result.rate, settings.digits), "#16a34a");
     chrome.action.setTitle({ title: `${result.pair} ${displayRate} · 已上传` });
     await saveResult(result);
     return result;
