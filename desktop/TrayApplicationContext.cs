@@ -34,7 +34,7 @@ namespace RateMonitor
         private readonly ToolStripMenuItem _taskbarItem;
         private readonly ToolStripMenuItem _topMostItem;
         private readonly ToolStripMenuItem _historyItem;
-        private readonly List<decimal> _history = new List<decimal>();
+        private readonly List<RatePoint> _history = new List<RatePoint>();
 
         private FloatingForm _floating;
         private TaskbarTextForm _taskbarForm;
@@ -406,14 +406,18 @@ namespace RateMonitor
                 object[] rows = body["points"] as object[];
                 if (rows == null) return;
 
-                List<decimal> points = new List<decimal>();
+                List<RatePoint> points = new List<RatePoint>();
                 foreach (object item in rows)
                 {
                     Dictionary<string, object> row = item as Dictionary<string, object>;
                     if (row == null || !row.ContainsKey("rate")) continue;
                     decimal value;
-                    if (decimal.TryParse(Convert.ToString(row["rate"]), NumberStyles.Any, CultureInfo.InvariantCulture, out value))
-                        points.Add(value);
+                    if (!decimal.TryParse(Convert.ToString(row["rate"]), NumberStyles.Any, CultureInfo.InvariantCulture, out value))
+                        continue;
+                    long ts = 0;
+                    if (row.ContainsKey("ts"))
+                        long.TryParse(Convert.ToString(row["ts"], CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out ts);
+                    points.Add(new RatePoint(value, ts));
                 }
                 _history.Clear();
                 _history.AddRange(points);

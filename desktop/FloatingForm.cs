@@ -9,30 +9,82 @@ using System.Windows.Forms;
 
 namespace RateMonitor
 {
+    public class RatePoint
+    {
+        public decimal Rate { get; set; }
+        public long Ts { get; set; }
+
+        public RatePoint(decimal rate, long ts)
+        {
+            Rate = rate;
+            Ts = ts;
+        }
+    }
+
     public class RateChartPanel : Panel
     {
-        private readonly List<decimal> _points = new List<decimal>();
+        private readonly List<RatePoint> _points = new List<RatePoint>();
         private bool _rising = true;
         private int _digits = 3;
+        private int _hoverIndex = -1;
+        private readonly ToolTip _tooltip = new ToolTip();
 
         public RateChartPanel()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.DoubleBuffer, true);
             BackColor = Color.FromArgb(17, 24, 39);
+            _tooltip.ShowAlways = true;
+            MouseMove += Chart_MouseMove;
+            MouseLeave += Chart_MouseLeave;
         }
 
-        public void SetPoints(IEnumerable<decimal> points, int digits)
+        public void SetPoints(IEnumerable<RatePoint> points, int digits)
         {
             _points.Clear();
             if (points != null) _points.AddRange(points);
             _digits = digits < 1 || digits > 6 ? 3 : digits;
-            if (_points.Count >= 2) _rising = _points[_points.Count - 1] >= _points[0];
+            _hoverIndex = -1;
+            _tooltip.Hide(this);
+            if (_points.Count >= 2) _rising = _points[_points.Count - 1].Rate >= _points[0].Rate;
             Invalidate();
         }
 
         private string FormatValue(decimal value)
         {
             return value.ToString("0." + new string('0', _digits), CultureInfo.InvariantCulture);
+        }
+
+        private void Chart_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (_points.Count == 0) return;
+            int pad = 8;
+            float axisWidth = 64;
+            float chartWidth = Width - axisWidth - pad;
+            if (chartWidth <= 0) return;
+
+            int index = _points.Count == 1 ? 0
+                : (int)Math.Round((e.X - axisWidth) / chartWidth * (_points.Count - 1));
+            if (index < 0) index = 0;
+            if (index >= _points.Count) index = _points.Count - 1;
+            if (index != _hoverIndex)
+            {
+                _hoverIndex = index;
+                Invalidate();
+            }
+
+            RatePoint point = _points[index];
+            string time = point.Ts > 0
+                ? DateTimeOffset.FromUnixTimeMilliseconds(point.Ts).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
+                : "时间未知";
+            _tooltip.Show("时间 " + time + Environment.NewLine + "汇率 " + FormatValue(point.Rate),
+                this, e.X + 14, e.Y + 14);
+        }
+
+        private void Chart_MouseLeave(object sender, EventArgs e)
+        {
+            _hoverIndex = -1;
+            _tooltip.Hide(this);
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -52,43 +104,46 @@ namespace RateMonitor
                 return;
             }
 
-            int pad = 8;
+            int pad = 10;
             float axisWidth = 64;
-            decimal min = _points.Min();
-            decimal max = _points.Max();
+            decimal min = _points.Min(p => p.Rate);
+            decimal max = _points.Max(p => p.Rate);
             decimal span = max - min;
             if (span == 0) span = max == 0 ? 1 : Math.Abs(max) / 1000M;
+            // 上下各留 12% 余量：最高/最低点不会贴边，曲线平滑时也不会被标题区裁掉。
+            decimal low = min - span * 0.12M;
+            decimal high = max + span * 0.12M;
+            decimal range = high - low;
 
             float chartLeft = axisWidth;
             float chartWidth = Width - axisWidth - pad;
             float chartHeight = Height - pad * 2;
             if (chartWidth < 10 || chartHeight < 10) return;
 
-            PointF[] coords = _points.Select((value, index) =>
+            PointF[] coords = _points.Select((point, index) =>
             {
                 float x = _points.Count == 1 ? chartLeft + chartWidth / 2 : chartLeft + chartWidth * index / (_points.Count - 1);
-                float y = pad + chartHeight - (float)((value - min) / span) * chartHeight;
+                float y = pad + chartHeight - (float)((point.Rate - low) / range) * chartHeight;
                 return new PointF(x, y);
             }).ToArray();
 
             using (Pen grid = new Pen(Color.FromArgb(45, 55, 72)))
             using (Font axisFont = new Font("Segoe UI", 9F))
             using (SolidBrush axisBrush = new SolidBrush(Color.FromArgb(156, 163, 175)))
+            using (StringFormat axisFormat = new StringFormat
             {
-                StringFormat axisFormat = new StringFormat
-                {
-                    Alignment = StringAlignment.Far,
-                    LineAlignment = StringAlignment.Center
-                };
+                Alignment = StringAlignment.Far,
+                LineAlignment = StringAlignment.Center
+            })
+            {
                 for (int i = 0; i <= 4; i++)
                 {
                     float y = pad + chartHeight * i / 4;
                     g.DrawLine(grid, chartLeft, y, Width - pad, y);
-                    decimal value = max - span * i / 4;
+                    decimal value = high - range * i / 4;
                     g.DrawString(FormatValue(value), axisFont, axisBrush,
                         new RectangleF(2, y - 9, axisWidth - 8, 18), axisFormat);
                 }
-                axisFormat.Dispose();
             }
 
             Color accent = _rising ? Color.FromArgb(248, 113, 113) : Color.FromArgb(52, 211, 153);
@@ -119,8 +174,23 @@ namespace RateMonitor
                 g.FillEllipse(dot, last.X - 3.5F, last.Y - 3.5F, 7F, 7F);
             }
 
+            // 悬停点画竖线与高亮圆点，配合 ToolTip 显示该点的汇率和时间。
+            if (_hoverIndex >= 0 && _hoverIndex < coords.Length)
+            {
+                PointF hover = coords[_hoverIndex];
+                using (Pen guide = new Pen(Color.FromArgb(120, 156, 163, 175), 1F))
+                {
+                    guide.DashStyle = DashStyle.Dash;
+                    g.DrawLine(guide, hover.X, pad, hover.X, Height - pad);
+                }
+                using (SolidBrush halo = new SolidBrush(Color.FromArgb(220, 229, 231, 235)))
+                {
+                    g.FillEllipse(halo, hover.X - 5F, hover.Y - 5F, 10F, 10F);
+                }
+            }
+
             // 在最后一个采样点旁标出当前汇率，曲线上任何位置都能读出量级。
-            string lastText = FormatValue(_points[_points.Count - 1]);
+            string lastText = FormatValue(_points[_points.Count - 1].Rate);
             using (Font valueFont = new Font("Segoe UI", 9F, FontStyle.Bold))
             {
                 SizeF textSize = g.MeasureString(lastText, valueFont);
@@ -135,7 +205,6 @@ namespace RateMonitor
                 }
             }
         }
-    }
 
     public class FloatingForm : Form
     {
@@ -328,11 +397,11 @@ namespace RateMonitor
             Controls.Add(_chart);
         }
 
-        public void UpdateData(decimal rate, string pair, List<decimal> history, int digits)
+        public void UpdateData(decimal rate, string pair, List<RatePoint> history, int digits)
         {
             int safeDigits = digits < 1 || digits > 6 ? 3 : digits;
             string format = "0." + new string('0', safeDigits);
-            _title.Text = pair + " · 当前 " + rate.ToString(format, CultureInfo.InvariantCulture) + " · 最近 " + (history == null ? 0 : history.Count) + " 个采样点";
+            _title.Text = pair + " · 当前 " + rate.ToString(format, CultureInfo.InvariantCulture) + " · 最近 " + (history == null ? 0 : history.Count) + " 个采样点（悬停查看时间与汇率）";
             _chart.SetPoints(history, safeDigits);
         }
     }
