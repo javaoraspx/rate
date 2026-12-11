@@ -13,6 +13,7 @@ namespace RateMonitor
     {
         private readonly List<decimal> _points = new List<decimal>();
         private bool _rising = true;
+        private int _digits = 3;
 
         public RateChartPanel()
         {
@@ -20,12 +21,18 @@ namespace RateMonitor
             BackColor = Color.FromArgb(17, 24, 39);
         }
 
-        public void SetPoints(IEnumerable<decimal> points)
+        public void SetPoints(IEnumerable<decimal> points, int digits)
         {
             _points.Clear();
             if (points != null) _points.AddRange(points);
+            _digits = digits < 1 || digits > 6 ? 3 : digits;
             if (_points.Count >= 2) _rising = _points[_points.Count - 1] >= _points[0];
             Invalidate();
+        }
+
+        private string FormatValue(decimal value)
+        {
+            return value.ToString("0." + new string('0', _digits), CultureInfo.InvariantCulture);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -46,27 +53,42 @@ namespace RateMonitor
             }
 
             int pad = 8;
+            float axisWidth = 64;
             decimal min = _points.Min();
             decimal max = _points.Max();
             decimal span = max - min;
             if (span == 0) span = max == 0 ? 1 : Math.Abs(max) / 1000M;
 
-            float chartWidth = Width - pad * 2;
+            float chartLeft = axisWidth;
+            float chartWidth = Width - axisWidth - pad;
             float chartHeight = Height - pad * 2;
+            if (chartWidth < 10 || chartHeight < 10) return;
+
             PointF[] coords = _points.Select((value, index) =>
             {
-                float x = _points.Count == 1 ? pad + chartWidth / 2 : pad + chartWidth * index / (_points.Count - 1);
+                float x = _points.Count == 1 ? chartLeft + chartWidth / 2 : chartLeft + chartWidth * index / (_points.Count - 1);
                 float y = pad + chartHeight - (float)((value - min) / span) * chartHeight;
                 return new PointF(x, y);
             }).ToArray();
 
             using (Pen grid = new Pen(Color.FromArgb(45, 55, 72)))
+            using (Font axisFont = new Font("Segoe UI", 9F))
+            using (SolidBrush axisBrush = new SolidBrush(Color.FromArgb(156, 163, 175)))
             {
-                for (int i = 1; i < 4; i++)
+                StringFormat axisFormat = new StringFormat
+                {
+                    Alignment = StringAlignment.Far,
+                    LineAlignment = StringAlignment.Center
+                };
+                for (int i = 0; i <= 4; i++)
                 {
                     float y = pad + chartHeight * i / 4;
-                    g.DrawLine(grid, pad, y, Width - pad, y);
+                    g.DrawLine(grid, chartLeft, y, Width - pad, y);
+                    decimal value = max - span * i / 4;
+                    g.DrawString(FormatValue(value), axisFont, axisBrush,
+                        new RectangleF(2, y - 9, axisWidth - 8, 18), axisFormat);
                 }
+                axisFormat.Dispose();
             }
 
             Color accent = _rising ? Color.FromArgb(248, 113, 113) : Color.FromArgb(52, 211, 153);
@@ -95,6 +117,22 @@ namespace RateMonitor
             using (SolidBrush dot = new SolidBrush(accent))
             {
                 g.FillEllipse(dot, last.X - 3.5F, last.Y - 3.5F, 7F, 7F);
+            }
+
+            // 在最后一个采样点旁标出当前汇率，曲线上任何位置都能读出量级。
+            string lastText = FormatValue(_points[_points.Count - 1]);
+            using (Font valueFont = new Font("Segoe UI", 9F, FontStyle.Bold))
+            {
+                SizeF textSize = g.MeasureString(lastText, valueFont);
+                float labelX = Math.Min(last.X + 8, Width - pad - textSize.Width - 8);
+                float labelY = Math.Max(pad, Math.Min(last.Y - 26, Height - pad - 20));
+                if (labelX < chartLeft) labelX = chartLeft;
+                using (SolidBrush pill = new SolidBrush(Color.FromArgb(235, 15, 23, 42)))
+                using (SolidBrush valueBrush = new SolidBrush(accent))
+                {
+                    g.FillRectangle(pill, labelX - 3, labelY - 1, textSize.Width + 6, textSize.Height + 2);
+                    g.DrawString(lastText, valueFont, valueBrush, labelX, labelY);
+                }
             }
         }
     }
@@ -130,36 +168,38 @@ namespace RateMonitor
             ShowInTaskbar = false;
             BackColor = Color.FromArgb(17, 24, 39);
             ForeColor = Color.FromArgb(229, 231, 235);
-            Size = new Size(180, 64);
+            Size = new Size(228, 36);
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(area.Right - Width - 24, area.Bottom - Height - 48);
             Font = new Font("Segoe UI", 9F);
 
             MakeRounded();
 
+            // 汇率与余额同一行，窗口高度从 64 压到 36。
             _rateLabel = new Label
             {
                 Text = "--",
-                Location = new Point(12, 8),
-                Size = new Size(150, 30),
+                Location = new Point(12, 3),
+                Size = new Size(88, 30),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 20F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 16F, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             _balanceLabel = new Label
             {
                 Text = "余额 --",
-                Location = new Point(12, 40),
-                Size = new Size(150, 16),
+                Location = new Point(100, 4),
+                Size = new Size(104, 28),
                 ForeColor = Color.FromArgb(156, 163, 175),
                 Font = new Font("Segoe UI", 9F),
-                TextAlign = ContentAlignment.MiddleLeft
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true
             };
             _closeButton = new Label
             {
                 Text = "×",
-                Location = new Point(Width - 26, 4),
-                Size = new Size(20, 20),
+                Location = new Point(Width - 24, 3),
+                Size = new Size(18, 18),
                 ForeColor = Color.FromArgb(156, 163, 175),
                 Font = new Font("Segoe UI", 13F, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -290,9 +330,10 @@ namespace RateMonitor
 
         public void UpdateData(decimal rate, string pair, List<decimal> history, int digits)
         {
-            string format = "0." + new string('0', digits < 1 || digits > 6 ? 3 : digits);
+            int safeDigits = digits < 1 || digits > 6 ? 3 : digits;
+            string format = "0." + new string('0', safeDigits);
             _title.Text = pair + " · 当前 " + rate.ToString(format, CultureInfo.InvariantCulture) + " · 最近 " + (history == null ? 0 : history.Count) + " 个采样点";
-            _chart.SetPoints(history);
+            _chart.SetPoints(history, safeDigits);
         }
     }
 }

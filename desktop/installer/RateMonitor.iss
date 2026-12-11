@@ -1,5 +1,5 @@
 #ifndef APP_VERSION
-  #define APP_VERSION "1.4.2"
+  #define APP_VERSION "1.4.3"
 #endif
 
 [Setup]
@@ -32,10 +32,11 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 
 [Files]
 Source: "..\bin\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.xml"
+Source: "..\RateMonitor.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\RateMonitor"; Filename: "{app}\RateMonitor.exe"
-Name: "{autodesktop}\RateMonitor"; Filename: "{app}\RateMonitor.exe"; Tasks: desktopicon
+Name: "{group}\RateMonitor"; Filename: "{app}\RateMonitor.exe"; IconFilename: "{app}\RateMonitor.ico"
+Name: "{autodesktop}\RateMonitor"; Filename: "{app}\RateMonitor.exe"; IconFilename: "{app}\RateMonitor.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\RateMonitor.exe"; Description: "Launch RateMonitor"; Flags: nowait postinstall skipifsilent
