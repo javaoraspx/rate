@@ -4,11 +4,14 @@ const DEFAULTS = {
   pair: "USD_CNY",
   digits: 3,
   intervalSeconds: 60,
+  refreshSeconds: 600,
+  balanceSelector: "",
   enabled: true,
   lastResult: null
 };
 
 const ALARM_NAME = "rate-poll";
+const REFRESH_ALARM = "rate-page-refresh";
 
 function getSettings() {
   return new Promise((resolve) => chrome.storage.local.get(DEFAULTS, resolve));
@@ -28,18 +31,31 @@ function normalizeDigits(value) {
   return Number.isInteger(n) && n >= 1 && n <= 6 ? n : 3;
 }
 
-// Chrome 打包扩展的 alarm 最小间隔约 30 秒（Chrome 120+）。
+// Chrome 120+ 打包扩展的 alarm 最小间隔约 30 秒。
 function normalizeInterval(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 60;
   return Math.min(86400, Math.max(30, Math.round(n)));
 }
 
-async function scheduleAlarm() {
+// 页面自动刷新：0 = 关闭；否则 60 ~ 86400 秒，默认 10 分钟。
+function normalizeRefresh(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return 0;
+  return Math.min(86400, Math.max(60, Math.round(n)));
+}
+
+async function scheduleAlarms() {
   const settings = await getSettings();
-  const seconds = normalizeInterval(settings.intervalSeconds);
   await chrome.alarms.clear(ALARM_NAME);
-  await chrome.alarms.create(ALARM_NAME, { periodInMinutes: seconds / 60 });
+  await chrome.alarms.create(ALARM_NAME, {
+    periodInMinutes: normalizeInterval(settings.intervalSeconds) / 60
+  });
+  await chrome.alarms.clear(REFRESH_ALARM);
+  const refresh = normalizeRefresh(settings.refreshSeconds);
+  if (refresh > 0) {
+    await chrome.alarms.create(REFRESH_ALARM, { periodInMinutes: refresh / 60 });
+  }
 }
 
 function formatRate(value, digits) {
@@ -48,7 +64,7 @@ function formatRate(value, digits) {
   return n.toFixed(normalizeDigits(digits));
 }
 
-// Chrome 角标最多 4 个字符；放不下时按可用空间四舍五入，而不是直接截断。
+// Chrome 角标最多 4 个字符；放不下时四舍五入，而不是直接截断。
 function badgeText(value, digits) {
   const full = formatRate(value, digits);
   if (full.length <= 4) return full;
@@ -70,26 +86,94 @@ async function findRateTab() {
   return tabs.find((tab) => /\/main(?:[/?#]|$)/.test(tab.url || "")) || tabs[0];
 }
 
-// 这个函数会被序列化后注入页面，必须自包含。
-function scrapeRate() {
-  const selectors = [".inverse-rate-text", ".rate-p", ".rate-info"];
+// 此函数会被序列化后注入页面，必须自包含，不能引用外部变量。
+function scrapePage(balanceSelector) {
+  function clean(value) {
+    return String(value || "").replace(/\s+/g, " ").trim();
+  }
+
+  function parseMoney(text) {
+    const source = clean(text).replace(/[¥￥$€£]/g, " ");
+    const match = source.match(/([+-]?\d[\d,]*(?:\.\d+)?)\s*([A-Z]{3})?/);
+    if (!match) return "";
+    const currency = match[2] ? " " + match[2].toUpperCase() : "";
+    return match[1] + currency;
+  }
+
+  function looksLikeRate(text) {
+    return /[≈~]/.test(String(text || "")) || /^\d\s*[A-Z]{3}/i.test(String(text || "").trim());
+  }
+
+  // ---- 汇率 ----
   let text = "";
-  for (const selector of selectors) {
+  const rateSelectors = [".inverse-rate-text", ".rate-p", ".rate-info"];
+  for (const selector of rateSelectors) {
     const el = document.querySelector(selector);
-    if (el && el.innerText && el.innerText.trim()) {
-      text = el.innerText.trim();
+    if (el && clean(el.innerText)) {
+      text = clean(el.innerText);
       break;
     }
   }
-  if (!text && document.body) text = document.body.innerText.trim();
+  if (!text && document.body) text = clean(document.body.innerText);
+  const rateMatch = text.match(/1\s*([A-Z]{3})\s*[≈~]\s*(\d+(?:\.\d+)?)\s*([A-Z]{3})/i);
+  const rate = rateMatch
+    ? {
+        pair: rateMatch[1].toUpperCase() + "_" + rateMatch[3].toUpperCase(),
+        rate: rateMatch[2],
+        raw: rateMatch[0]
+      }
+    : null;
 
-  const match = text.match(/1\s*([A-Z]{3})\s*[≈~]\s*(\d+(?:\.\d+)?)\s*([A-Z]{3})/i);
-  if (!match) return null;
-  return {
-    pair: `${match[1].toUpperCase()}_${match[3].toUpperCase()}`,
-    rate: match[2],
-    raw: match[0]
-  };
+  // ---- 余额 ----
+  let balance = "";
+  let balanceRaw = "";
+  const candidates = [];
+
+  // 1) 用户在设置里指定的 CSS 选择器（最高优先级）
+  if (balanceSelector) {
+    try {
+      document.querySelectorAll(balanceSelector).forEach((el) => candidates.push(el));
+    } catch (error) {
+      // 选择器非法时忽略，走后面的自动识别
+    }
+  }
+
+  // 2) 「总余额 / 可用金额 / 账户余额 / 余额」文字锚点
+  const keywords = ["总余额", "可用金额", "账户余额", "余额"];
+  const blocks = document.querySelectorAll("div,span,li,p,td,section,aside,label");
+  for (const keyword of keywords) {
+    for (const el of blocks) {
+      const ownText = clean(
+        Array.from(el.childNodes)
+          .filter((node) => node.nodeType === 3)
+          .map((node) => node.textContent)
+          .join(" ")
+      );
+      if (ownText !== keyword && ownText !== keyword + "：" && ownText !== keyword + ":") continue;
+      candidates.push(el.parentElement || el);
+      if (el.nextElementSibling) candidates.push(el.nextElementSibling);
+    }
+  }
+
+  // 3) class / id 含 balance 的元素
+  try {
+    document.querySelectorAll("[class*=balance i],[id*=balance i]").forEach((el) => candidates.push(el));
+  } catch (error) {
+    // 老浏览器不支持 i 修饰符时忽略
+  }
+
+  for (const el of candidates) {
+    if (!el || !el.innerText) continue;
+    const value = clean(el.innerText);
+    if (!value || value.length > 200 || looksLikeRate(value) || !/\d/.test(value)) continue;
+    const parsed = parseMoney(value);
+    if (!parsed) continue;
+    balance = parsed;
+    balanceRaw = value.slice(0, 120);
+    break;
+  }
+
+  return { ...rate, balance, balanceRaw };
 }
 
 async function poll() {
@@ -119,7 +203,8 @@ async function poll() {
   try {
     const injection = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: scrapeRate
+      func: scrapePage,
+      args: [settings.balanceSelector || ""]
     });
     scraped = injection && injection[0] ? injection[0].result : null;
   } catch (error) {
@@ -158,6 +243,7 @@ async function poll() {
       body: JSON.stringify({
         pair: scraped.pair,
         rate: scraped.rate,
+        balance: scraped.balance || "",
         captured_at: now,
         raw: scraped.raw,
         source: "chrome_extension"
@@ -171,6 +257,8 @@ async function poll() {
       ok: true,
       rate: String(body.rate || scraped.rate),
       pair: body.pair || scraped.pair,
+      balance: String(body.balance || scraped.balance || ""),
+      balanceRaw: scraped.balanceRaw || "",
       raw: scraped.raw,
       ts: now,
       serverKey: body.key || "",
@@ -178,7 +266,9 @@ async function poll() {
     };
     const displayRate = formatRate(result.rate, settings.digits);
     setBadge(badgeText(result.rate, settings.digits), "#16a34a");
-    chrome.action.setTitle({ title: `${result.pair} ${displayRate} · 已上传` });
+    chrome.action.setTitle({
+      title: `${result.pair} ${displayRate}${result.balance ? " · 余额 " + result.balance : ""} · 已上传`
+    });
     await saveResult(result);
     return result;
   } catch (error) {
@@ -190,22 +280,39 @@ async function poll() {
   }
 }
 
+async function refreshTab() {
+  const tab = await findRateTab();
+  if (tab && tab.id) {
+    try {
+      await chrome.tabs.reload(tab.id);
+    } catch (error) {
+      logRefreshError(error);
+    }
+  }
+}
+
+// 日志只写到浏览器控制台。
+function logRefreshError(error) {
+  console.warn("rate page refresh failed", error);
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
-  await scheduleAlarm();
+  await scheduleAlarms();
   poll();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
-  await scheduleAlarm();
+  await scheduleAlarms();
   poll();
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_NAME) poll();
+  if (alarm.name === REFRESH_ALARM) refreshTab();
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.intervalSeconds) scheduleAlarm();
+  if (area === "local" && (changes.intervalSeconds || changes.refreshSeconds)) scheduleAlarms();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -215,6 +322,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   if (message && message.type === "get-state") {
     getSettings().then((settings) => sendResponse(settings));
+    return true;
+  }
+  if (message && message.type === "refresh-now") {
+    refreshTab().then(() => sendResponse({ ok: true }));
     return true;
   }
   return false;

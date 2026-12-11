@@ -20,7 +20,7 @@
 </head>
 <body>
   <h1>Rate Uploader 设置</h1>
-  <p class="hint">先在 Chrome 登录 Flowmore 并常驻汇率页面，然后填写 NAS 服务地址。插件每 60 秒读取一次页面汇率并上传。</p>
+  <p class="hint">先在 Chrome 登录 Flowmore 并常驻汇率页面，然后填写 NAS 服务地址。插件定时读取页面汇率与总余额并上传，同时定期刷新页面防止登录过期。</p>
 
   <label for="serverUrl">NAS 服务地址</label>
   <input id="serverUrl" type="text" placeholder="http://192.168.1.10:8000" autocomplete="off">
@@ -37,6 +37,12 @@
   <label for="intervalSeconds">采集间隔（秒，最小 30）</label>
   <input id="intervalSeconds" type="number" min="30" max="86400" step="5" value="60">
 
+  <label for="refreshSeconds">页面自动刷新间隔（秒，0 = 关闭）</label>
+  <input id="refreshSeconds" type="number" min="0" max="86400" step="60" value="600">
+
+  <label for="balanceSelector">余额 CSS 选择器（可选，自动识别失败时填写）</label>
+  <input id="balanceSelector" type="text" placeholder="例如 .balance-amount" autocomplete="off">
+
   <label><input id="enabled" type="checkbox"> 启用定时上传</label>
 
   <div class="row">
@@ -51,7 +57,9 @@
     2. Token 只保存在本机 Chrome 存储中，不写进插件代码。<br>
     3. 如果服务端使用自签 HTTPS，请先在浏览器中信任该证书。<br>
     4. Chrome 角标最多显示 4 个字符，放不下时会自动四舍五入（如 6.6696 → 6.67）；完整精度请在弹窗和悬停提示中查看。<br>
-    5. 采集间隔最小 30 秒（Chrome 限制）；保存后立即生效，无需重启浏览器。
+    5. 采集间隔最小 30 秒（Chrome 限制）；保存后立即生效，无需重启浏览器。<br>
+    6. 页面刷新默认 10 分钟一次，用于保持登录态；设为 0 可关闭。刷新会重新加载该标签页。<br>
+    7. 余额默认从「总余额 / 可用金额」文字或含 balance 的元素自动识别；识别不到时，在上方填写具体的 CSS 选择器。
   </div>
 
   <script src="options.js"></script>

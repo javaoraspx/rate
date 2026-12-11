@@ -11,6 +11,12 @@ function normalizeInterval(value) {
   return Math.min(86400, Math.max(30, Math.round(n)));
 }
 
+function normalizeRefresh(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return 0;
+  return Math.min(86400, Math.max(60, Math.round(n)));
+}
+
 function formatRate(value, digits) {
   const n = Number(value);
   return Number.isFinite(n) ? n.toFixed(normalizeDigits(digits)) : "--";
@@ -19,8 +25,11 @@ function formatRate(value, digits) {
 function render(settings) {
   const result = settings.lastResult;
   $("server").textContent = settings.serverUrl || "未配置";
+  const refresh = normalizeRefresh(settings.refreshSeconds);
   $("interval").textContent = `${normalizeInterval(settings.intervalSeconds)} 秒`;
+  $("refresh").textContent = refresh ? `${refresh} 秒` : "已关闭";
   if (!result) {
+    $("balance").textContent = "--";
     $("status").textContent = "还没有采集记录";
     return;
   }
@@ -30,7 +39,9 @@ function render(settings) {
     $("status").textContent = result.changed ? "已上传 · 汇率有变化" : "已上传 · 汇率未变化";
     $("status").className = "status ok";
     $("pair").textContent = result.pair || "--";
+    $("balance").textContent = result.balance || "未识别到";
   } else {
+    $("balance").textContent = "--";
     $("rate").textContent = "--";
     $("rate").className = "rate err";
     $("status").textContent = result.error || "未知错误";

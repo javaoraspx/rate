@@ -31,11 +31,14 @@ namespace RateMonitor
         private readonly ToolStripMenuItem _rateItem;
         private readonly ToolStripMenuItem _targetItem;
         private readonly ToolStripMenuItem _floatingItem;
+        private readonly ToolStripMenuItem _topMostItem;
         private readonly ToolStripMenuItem _historyItem;
         private readonly List<decimal> _history = new List<decimal>();
 
         private FloatingForm _floating;
         private HistoryForm _historyForm;
+        private SettingsForm _settingsForm;
+        private string _currentBalance = "";
         private int _historyPollCount;
         private decimal? _currentRate;
         private bool _polling;
@@ -52,11 +55,13 @@ namespace RateMonitor
             _rateItem = new ToolStripMenuItem("当前汇率：--") { Enabled = false };
             _targetItem = new ToolStripMenuItem("目标汇率：未设置") { Enabled = false };
             _floatingItem = new ToolStripMenuItem("显示悬浮窗");
+            _topMostItem = new ToolStripMenuItem("悬浮窗置顶");
             _historyItem = new ToolStripMenuItem("历史汇率图表");
             _menu.Items.Add(_rateItem);
             _menu.Items.Add(_targetItem);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(_floatingItem);
+            _menu.Items.Add(_topMostItem);
             _menu.Items.Add(_historyItem);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add("设置…", null, (sender, args) => OpenSettings());
@@ -66,6 +71,7 @@ namespace RateMonitor
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add("退出", null, (sender, args) => ExitThread());
             _floatingItem.Click += (sender, args) => ToggleFloating();
+            _topMostItem.Click += (sender, args) => SetFloatingTopMost(!_settings.FloatingTopMost);
             _historyItem.Click += (sender, args) => OpenHistory();
 
             _tray = new NotifyIcon
@@ -104,6 +110,7 @@ namespace RateMonitor
                 ? "目标汇率：" + FormatRate((decimal)_settings.TargetRate)
                 : "目标汇率：未设置";
             _floatingItem.Checked = _settings.ShowFloating;
+            _topMostItem.Checked = _settings.FloatingTopMost;
             if (_floating != null) _floating.SetTopMost(_settings.FloatingTopMost);
             if (_settings.CheckUpdates) _updateTimer.Start();
             else _updateTimer.Stop();
@@ -154,14 +161,27 @@ namespace RateMonitor
 
         private void OpenSettings()
         {
-            using (SettingsForm dialog = new SettingsForm(_settings))
+            // 托盘菜单可以重复点击，设置窗口只允许存在一个实例。
+            if (_settingsForm != null && !_settingsForm.IsDisposed)
             {
-                if (dialog.ShowDialog() != DialogResult.OK) return;
-                _settings = dialog.GetSettings();
+                _settingsForm.BringToFront();
+                return;
+            }
+
+            _settingsForm = new SettingsForm(_settings);
+            try
+            {
+                if (_settingsForm.ShowDialog() != DialogResult.OK) return;
+                _settings = _settingsForm.GetSettings();
                 _settings.Save();
                 ApplySettings();
                 if (_settings.ShowFloating) ShowFloating(); else HideFloating();
                 _ = PollOnceAsync();
+            }
+            finally
+            {
+                _settingsForm.Dispose();
+                _settingsForm = null;
             }
         }
 
@@ -211,7 +231,10 @@ namespace RateMonitor
 
                 decimal rate = Convert.ToDecimal(data["rate"], CultureInfo.InvariantCulture);
                 int age = data.ContainsKey("age_seconds") ? Convert.ToInt32(data["age_seconds"], CultureInfo.InvariantCulture) : 0;
-                UpdateRate(rate, age);
+                string balance = data.ContainsKey("balance") && data["balance"] != null
+                    ? Convert.ToString(data["balance"], CultureInfo.InvariantCulture) ?? ""
+                    : "";
+                UpdateRate(rate, age, balance);
                 _historyPollCount++;
                 if (_historyPollCount == 1 || _historyPollCount % 6 == 0) _ = FetchHistoryAsync();
             }
@@ -228,9 +251,10 @@ namespace RateMonitor
             }
         }
 
-        private void UpdateRate(decimal rate, int age)
+        private void UpdateRate(decimal rate, int age, string balance)
         {
             _currentRate = rate;
+            _currentBalance = balance ?? "";
             string pair = _settings.Pair;
             string displayRate = FormatRate(rate);
             SetTrayIcon(displayRate);
@@ -239,11 +263,12 @@ namespace RateMonitor
             _targetItem.Text = _settings.TargetRate > 0
                 ? "目标汇率：" + FormatRate((decimal)_settings.TargetRate)
                 : "目标汇率：未设置";
+            string balanceText = string.IsNullOrEmpty(_currentBalance) ? "" : " · 余额 " + _currentBalance;
             _tray.Text = _settings.TargetRate > 0
-                ? pair + " " + displayRate + " · 目标 " + FormatRate((decimal)_settings.TargetRate) + " · " + age + "s 前"
-                : pair + " " + displayRate + " · " + age + "s 前";
+                ? pair + " " + displayRate + " · 目标 " + FormatRate((decimal)_settings.TargetRate) + balanceText + " · " + age + "s 前"
+                : pair + " " + displayRate + balanceText + " · " + age + "s 前";
 
-            UpdateFloating(rate, pair);
+            UpdateFloating(rate, pair, _currentBalance);
             MaybeAlert(rate, pair);
         }
 
@@ -258,6 +283,9 @@ namespace RateMonitor
                     _settings.Save();
                     _floatingItem.Checked = false;
                 };
+                _floating.OnOpenHistory = () => OpenHistory();
+                _floating.OnOpenSettings = () => OpenSettings();
+                _floating.OnTopMostChanged = (value) => SetFloatingTopMost(value);
             }
             _floating.SetTopMost(_settings.FloatingTopMost);
             _floating.Show();
@@ -286,10 +314,18 @@ namespace RateMonitor
             _settings.Save();
         }
 
-        private void UpdateFloating(decimal rate, string pair)
+        private void SetFloatingTopMost(bool value)
+        {
+            _settings.FloatingTopMost = value;
+            _settings.Save();
+            if (_floating != null && !_floating.IsDisposed) _floating.SetTopMost(value);
+            _topMostItem.Checked = value;
+        }
+
+        private void UpdateFloating(decimal rate, string pair, string balance)
         {
             if (_floating != null && !_floating.IsDisposed && _floating.Visible)
-                _floating.UpdateData(rate, pair, _history, _settings.DisplayDigits);
+                _floating.UpdateData(rate, pair, balance, _settings.DisplayDigits);
         }
 
         private void OpenHistory()
@@ -333,7 +369,7 @@ namespace RateMonitor
                 if (_historyForm != null && !_historyForm.IsDisposed && _historyForm.Visible)
                     _historyForm.UpdateData(_currentRate ?? 0M, _settings.Pair, _history, _settings.DisplayDigits);
                 if (_floating != null && !_floating.IsDisposed && _floating.Visible)
-                    _floating.UpdateData(_currentRate ?? 0M, _settings.Pair, _history, _settings.DisplayDigits);
+                    _floating.UpdateData(_currentRate ?? 0M, _settings.Pair, _currentBalance, _settings.DisplayDigits);
             }
             catch (Exception ex)
             {
@@ -486,6 +522,7 @@ namespace RateMonitor
                 if (_pollTimer != null) _pollTimer.Dispose();
                 if (_updateTimer != null) _updateTimer.Dispose();
                 if (_startupUpdateTimer != null) _startupUpdateTimer.Dispose();
+                if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.Dispose();
                 if (_floating != null && !_floating.IsDisposed) _floating.Dispose();
                 if (_historyForm != null && !_historyForm.IsDisposed) _historyForm.Dispose();
                 if (_http != null) _http.Dispose();

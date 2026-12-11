@@ -102,13 +102,18 @@ namespace RateMonitor
     {
         private readonly Label _pairLabel;
         private readonly Label _rateLabel;
-        private readonly Label _changeLabel;
-        private readonly Label _closeLabel;
-        private readonly RateChartPanel _chart;
+        private readonly Label _balanceLabel;
+        private readonly Label _chartButton;
+        private readonly Label _closeButton;
+        private readonly ContextMenuStrip _menu;
+        private readonly ToolStripMenuItem _topMostItem;
         private bool _dragging;
         private Point _dragOffset;
 
         public Action OnHidden { get; set; }
+        public Action OnOpenHistory { get; set; }
+        public Action OnOpenSettings { get; set; }
+        public Action<bool> OnTopMostChanged { get; set; }
 
         public FloatingForm()
         {
@@ -117,68 +122,109 @@ namespace RateMonitor
             ShowInTaskbar = false;
             BackColor = Color.FromArgb(17, 24, 39);
             ForeColor = Color.FromArgb(229, 231, 235);
-            Size = new Size(320, 230);
+            Size = new Size(248, 96);
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(area.Right - Width - 24, area.Bottom - Height - 80);
+            Location = new Point(area.Right - Width - 24, area.Bottom - Height - 60);
+            Font = new Font("Segoe UI", 9F);
 
             MakeRounded();
 
             _pairLabel = new Label
             {
-                Text = "USD/CNY · 实时汇率",
-                Location = new Point(16, 12),
-                Size = new Size(240, 20),
+                Text = "USD/CNY · 实时",
+                Location = new Point(12, 9),
+                Size = new Size(150, 18),
                 ForeColor = Color.FromArgb(156, 163, 175),
-                Font = new Font("Segoe UI", 10F)
+                Font = new Font("Segoe UI", 9F)
             };
             _rateLabel = new Label
             {
                 Text = "--",
-                Location = new Point(16, 32),
-                Size = new Size(280, 42),
+                Location = new Point(12, 29),
+                Size = new Size(224, 34),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 26F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 22F, FontStyle.Bold)
             };
-            _changeLabel = new Label
+            _balanceLabel = new Label
             {
-                Text = "等待数据…",
-                Location = new Point(16, 76),
-                Size = new Size(280, 20),
+                Text = "余额 --",
+                Location = new Point(12, 68),
+                Size = new Size(224, 18),
                 ForeColor = Color.FromArgb(156, 163, 175),
-                Font = new Font("Segoe UI", 10F)
+                Font = new Font("Segoe UI", 9F)
             };
-            _chart = new RateChartPanel { Location = new Point(12, 104), Size = new Size(Width - 24, Height - 116) };
-            _closeLabel = new Label
+            _chartButton = new Label
             {
-                Text = "×",
-                Location = new Point(Width - 30, 8),
-                Size = new Size(22, 22),
-                ForeColor = Color.FromArgb(156, 163, 175),
-                Font = new Font("Segoe UI", 14F, FontStyle.Bold),
+                Text = "图表",
+                Location = new Point(Width - 84, 8),
+                Size = new Size(40, 20),
+                ForeColor = Color.FromArgb(147, 197, 253),
+                Font = new Font("Segoe UI", 9F),
                 TextAlign = ContentAlignment.MiddleCenter,
                 Cursor = Cursors.Hand
             };
-            _closeLabel.Click += (sender, args) =>
+            _chartButton.Click += (sender, args) =>
             {
-                Hide();
-                if (OnHidden != null) OnHidden();
+                if (OnOpenHistory != null) OnOpenHistory();
             };
+            _closeButton = new Label
+            {
+                Text = "×",
+                Location = new Point(Width - 30, 8),
+                Size = new Size(20, 20),
+                ForeColor = Color.FromArgb(156, 163, 175),
+                Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand
+            };
+            _closeButton.Click += (sender, args) => HidePanel();
+
+            _menu = new ContextMenuStrip();
+            _menu.Items.Add("历史图表", null, (sender, args) =>
+            {
+                if (OnOpenHistory != null) OnOpenHistory();
+            });
+            _topMostItem = new ToolStripMenuItem("置顶到所有窗口");
+            _topMostItem.Click += (sender, args) =>
+            {
+                _topMostItem.Checked = !_topMostItem.Checked;
+                TopMost = _topMostItem.Checked;
+                if (OnTopMostChanged != null) OnTopMostChanged(_topMostItem.Checked);
+            };
+            _menu.Items.Add(_topMostItem);
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add("设置…", null, (sender, args) =>
+            {
+                if (OnOpenSettings != null) OnOpenSettings();
+            });
+            _menu.Items.Add("隐藏悬浮窗", null, (sender, args) => HidePanel());
+            ContextMenuStrip = _menu;
 
             Controls.Add(_pairLabel);
             Controls.Add(_rateLabel);
-            Controls.Add(_changeLabel);
-            Controls.Add(_chart);
-            Controls.Add(_closeLabel);
+            Controls.Add(_balanceLabel);
+            Controls.Add(_chartButton);
+            Controls.Add(_closeButton);
 
             AttachDrag(this);
-            foreach (Control control in Controls) AttachDrag(control);
+            foreach (Control control in Controls)
+            {
+                control.ContextMenuStrip = _menu;
+                AttachDrag(control);
+            }
+        }
+
+        private void HidePanel()
+        {
+            Hide();
+            if (OnHidden != null) OnHidden();
         }
 
         private void MakeRounded()
         {
             using (GraphicsPath path = new GraphicsPath())
             {
-                int r = 16;
+                int r = 12;
                 path.AddArc(0, 0, r, r, 180, 90);
                 path.AddArc(Width - r, 0, r, r, 270, 90);
                 path.AddArc(Width - r, Height - r, r, r, 0, 90);
@@ -192,7 +238,7 @@ namespace RateMonitor
         {
             control.MouseDown += (sender, args) =>
             {
-                if (args.Button != MouseButtons.Left || control == _closeLabel) return;
+                if (args.Button != MouseButtons.Left || control == _closeButton || control == _chartButton) return;
                 _dragging = true;
                 _dragOffset = new Point(args.X, args.Y);
             };
@@ -208,33 +254,15 @@ namespace RateMonitor
         public void SetTopMost(bool value)
         {
             TopMost = value;
+            _topMostItem.Checked = value;
         }
 
-        public void UpdateData(decimal rate, string pair, List<decimal> history, int digits)
+        public void UpdateData(decimal rate, string pair, string balance, int digits)
         {
             string format = "0." + new string('0', digits < 1 || digits > 6 ? 3 : digits);
-            _pairLabel.Text = pair + " · 实时汇率";
+            _pairLabel.Text = pair + " · 实时";
             _rateLabel.Text = rate.ToString(format, CultureInfo.InvariantCulture);
-            _chart.SetPoints(history);
-
-            if (history == null || history.Count < 2)
-            {
-                _changeLabel.Text = "历史数据不足";
-                _changeLabel.ForeColor = Color.FromArgb(156, 163, 175);
-                return;
-            }
-
-            decimal first = history[0];
-            decimal diff = rate - first;
-            decimal percent = first == 0 ? 0 : diff / first * 100M;
-            bool rising = diff >= 0;
-            _changeLabel.ForeColor = rising ? Color.FromArgb(248, 113, 113) : Color.FromArgb(52, 211, 153);
-            _changeLabel.Text = string.Format(CultureInfo.InvariantCulture,
-                "{0}{1} ({0}{2:0.00}%) · 近 {3} 个点",
-                rising ? "↑ " : "↓ ",
-                diff.ToString(format, CultureInfo.InvariantCulture),
-                percent,
-                history.Count);
+            _balanceLabel.Text = string.IsNullOrEmpty(balance) ? "余额 --" : "余额 " + balance;
         }
     }
 

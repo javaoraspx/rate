@@ -1,7 +1,7 @@
 """Rate ingest service (Flask): browser extension -> Redis.
 
 Endpoints
-  POST /ingest   {pair, rate, captured_at?, raw?, source?}
+  POST /ingest   {pair, rate, balance?, captured_at?, raw?, source?}
   GET  /latest   ?pair=USD_CNY
   GET  /history  ?pair=USD_CNY&count=120
   GET  /healthz
@@ -106,7 +106,9 @@ def parse_ingest_payload() -> dict[str, Any]:
     captured_at = str(payload.get("captured_at") or datetime.now(CST).isoformat(timespec="seconds"))[:64]
     raw = str(payload.get("raw") or f"1 {pair.split('_')[0]} ≈ {rate} {pair.split('_')[1]}")[:256]
     source = str(payload.get("source") or "unknown")[:64]
-    return {"pair": pair, "rate": rate, "captured_at": captured_at, "raw": raw, "source": source}
+    balance_value = payload.get("balance")
+    balance = "" if balance_value is None else str(balance_value).strip()[:128]
+    return {"pair": pair, "rate": rate, "balance": balance, "captured_at": captured_at, "raw": raw, "source": source}
 
 
 @app.post("/ingest")
@@ -130,18 +132,21 @@ def ingest():
     except InvalidOperation:
         changed = True
 
+    balance = payload["balance"]
+    current_balance = balance or (rds.hget(meta_key, "balance") or "")
+
     pipe = rds.pipeline()
     pipe.set(key, rate_text, ex=86400)
-    pipe.hset(
-        meta_key,
-        mapping={
-            "rate": rate_text,
-            "ts": str(now_ms),
-            "captured_at": payload["captured_at"],
-            "source": payload["source"],
-            "raw": payload["raw"],
-        },
-    )
+    meta_fields = {
+        "rate": rate_text,
+        "ts": str(now_ms),
+        "captured_at": payload["captured_at"],
+        "source": payload["source"],
+        "raw": payload["raw"],
+    }
+    if balance:
+        meta_fields["balance"] = balance
+    pipe.hset(meta_key, mapping=meta_fields)
     pipe.set(hb_key, str(now_ms), ex=180)
     if changed:
         pipe.xadd(
@@ -151,7 +156,7 @@ def ingest():
             approximate=True,
         )
     pipe.execute()
-    return jsonify(ok=True, pair=pair, rate=rate_text, changed=changed, key=key)
+    return jsonify(ok=True, pair=pair, rate=rate_text, balance=current_balance, changed=changed, key=key)
 
 
 @app.get("/latest")
@@ -176,6 +181,7 @@ def latest():
         captured_at=meta.get("captured_at"),
         source=meta.get("source"),
         raw=meta.get("raw"),
+        balance=meta.get("balance") or "",
         age_seconds=age,
         stale=age > 180,
     )

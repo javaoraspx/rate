@@ -5,12 +5,13 @@ PingPong Flowmore 汇率采集、Redis 存储与 Windows 到价提醒。
 ```
 Chrome（你手动登录、常驻汇率页）
    │  每 60s 读页面 DOM（不额外调接口）
+   │  每 10min 自动刷新页面，防止登录过期
    ▼
-浏览器插件 ──POST /ingest──► NAS 服务（Flask）──► Redis
-                                      ▲
-                                      │ GET /latest
-                              Windows 托盘程序
-                         显示汇率 / 目标价 / 到价弹窗
+浏览器插件 ──POST /ingest（汇率 + 余额）──► NAS 服务（Flask）──► Redis
+                                             ▲
+                                             │ GET /latest
+                                     Windows 托盘程序
+                          托盘汇率 / 悬浮窗（汇率 + 余额）/ 到价弹窗
 ```
 
 ## 目录
@@ -60,8 +61,8 @@ REDIS_URL=redis://:你的密码@redis:6379/0
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/ingest` | 插件上传汇率，需 Bearer token |
-| GET | `/latest?pair=USD_CNY` | 桌面程序读取最新汇率，需 Bearer token |
+| POST | `/ingest` | 插件上传汇率与余额，需 Bearer token |
+| GET | `/latest?pair=USD_CNY` | 桌面程序读取最新汇率与余额，需 Bearer token |
 | GET | `/history?pair=USD_CNY&count=120` | 桌面程序读取历史汇率点，需 Bearer token |
 | GET | `/healthz` | 无鉴权健康检查 |
 
@@ -71,18 +72,18 @@ Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stre
 
 1. 打开 `chrome://extensions`，开启“开发者模式”。
 2. “加载已解压的扩展程序”，选择 `extension/` 目录。
-3. 点插件图标 → 设置，填写 NAS 地址（如 `http://192.168.1.10:18622`）和 Token，并设置“显示小数位”（1–6 位，默认 3）和“采集间隔”（30–86400 秒，默认 60 秒；Chrome 限制最小 30 秒，保存后立即生效）。
+3. 点插件图标 → 设置，填写 NAS 地址（如 `http://192.168.1.10:18622`）和 Token，并设置“显示小数位”（1–6 位，默认 3）、“采集间隔”（默认 60 秒，最小 30 秒）、“页面自动刷新间隔”（默认 600 秒，0 = 关闭）以及可选的“余额 CSS 选择器”。保存后立即生效。
 4. 保存时会请求访问该地址的权限，点“允许”。
 5. 保持 Chrome 登录 Flowmore，并常驻 `https://flowmore.pingpongx.com/main`。
 
-插件只读取页面 `.inverse-rate-text` / `.rate-p` 里的 `1 USD ≈ 6.6433 CNY`，每 60 秒上传一次；不会调用 PingPong 的汇率接口。
+插件只读取页面已渲染文字：汇率取 `.inverse-rate-text` / `.rate-p` 里的 `1 USD ≈ 6.6433 CNY`；余额从「总余额 / 可用金额 / 余额」文字或含 `balance` 的元素中识别，识别不到时在设置里填 CSS 选择器。默认每 60 秒上传一次汇率与余额，每 10 分钟刷新标签页保持登录；不会调用 PingPong 的接口。Chrome 角标最多 4 个字符，放不下时自动四舍五入（6.6696 → 6.67），完整精度看弹窗和悬停提示。
 
 ## 3. Windows 托盘程序
 
 安装包从 GitHub Releases 下载：
 
 ```
-RateMonitor-Setup-v1.2.0.exe
+RateMonitor-Setup-v1.3.0.exe
 ```
 
 新版桌面程序用 C# WinForms 编写，目标框架 .NET Framework 4.8（Windows 10/11 自带），不再需要 PyInstaller 打包 Python 运行时，安装包从约 50 MB 降到几 MB。
@@ -91,8 +92,9 @@ RateMonitor-Setup-v1.2.0.exe
 
 - 托盘图标显示当前汇率（按设置精度），悬停显示完整汇率、目标价和更新时间。
 - 右键菜单：悬浮窗、历史图表、设置、立即刷新、检查更新、打开日志目录、退出。
-- 桌面悬浮窗：默认显示在右下角，可拖动、可关闭；可在设置里开关“显示悬浮窗”和“置顶到所有窗口”。
-- 悬浮窗显示当前汇率、较首个历史点的涨跌（涨红跌绿）和迷你走势图；右键“历史汇率图表”可打开大图窗口。
+- 桌面悬浮窗：默认在右下角，尺寸约 248×96，只显示币种、当前汇率和余额；可拖动、可关闭。
+- 悬浮窗点右上角“图表”或右键“历史图表”才打开大图窗口（涨红跌绿）；右键还可直接切换“置顶到所有窗口”、打开设置或隐藏悬浮窗。
+- 设置窗口同一时间只允许打开一个；重复点“设置…”会切到已打开的窗口，不会再弹出新实例。
 - 设置里可配置“显示小数位”（1–6 位，默认 3）；托盘图标、菜单、悬停提示、悬浮窗和到价提醒都按该精度显示。
 - 设置目标汇率后，当前价 ≥ 目标价会弹出托盘通知 + 置顶小窗；默认 30 分钟内不重复提醒。
 - 启动时及每 24 小时检查 GitHub 最新 Release；发现新版本会询问并下载安装包，`/SILENT` 安装后退出当前进程。
@@ -104,14 +106,14 @@ RateMonitor-Setup-v1.2.0.exe
 打 tag 触发 GitHub Actions（在 GitHub 的 Windows runner 上构建，不在本地编译）：
 
 ```bash
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
 产物：
 
-- `RateMonitor-Setup-v1.2.0.exe`（Inno Setup 安装包）
-- `RateMonitor-Extension-v1.2.0.zip`（插件打包）
+- `RateMonitor-Setup-v1.3.0.exe`（Inno Setup 安装包）
+- `RateMonitor-Extension-v1.3.0.zip`（插件打包）
 
 版本号来自 tag；`desktop/Properties/AssemblyInfo.cs` 由工作流自动写入。安装包命名固定为 `RateMonitor-Setup-v<版本>.exe`，桌面程序的更新检查按这个前缀查找资产。
 

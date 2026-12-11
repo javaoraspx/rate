@@ -6,6 +6,8 @@ const DEFAULTS = {
   pair: "USD_CNY",
   digits: 3,
   intervalSeconds: 60,
+  refreshSeconds: 600,
+  balanceSelector: "",
   enabled: true
 };
 
@@ -43,6 +45,13 @@ function normalizeInterval(value) {
   return Math.min(86400, Math.max(30, Math.round(n)));
 }
 
+function normalizeRefresh(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 600;
+  if (n === 0) return 0;
+  return Math.min(86400, Math.max(60, Math.round(n)));
+}
+
 async function load() {
   const settings = await chrome.storage.local.get(DEFAULTS);
   $("serverUrl").value = settings.serverUrl || "";
@@ -50,6 +59,8 @@ async function load() {
   $("pair").value = settings.pair || "";
   $("digits").value = normalizeDigits(settings.digits);
   $("intervalSeconds").value = normalizeInterval(settings.intervalSeconds);
+  $("refreshSeconds").value = normalizeRefresh(settings.refreshSeconds);
+  $("balanceSelector").value = settings.balanceSelector || "";
   $("enabled").checked = settings.enabled !== false;
 }
 
@@ -59,6 +70,8 @@ $("save").addEventListener("click", async () => {
   const pair = $("pair").value.trim().toUpperCase();
   const digits = normalizeDigits($("digits").value);
   const intervalSeconds = normalizeInterval($("intervalSeconds").value);
+  const refreshSeconds = normalizeRefresh($("refreshSeconds").value);
+  const balanceSelector = $("balanceSelector").value.trim();
 
   if (!serverUrl || !token) {
     setStatus("服务地址和 Token 都必须填写。", "err");
@@ -77,11 +90,13 @@ $("save").addEventListener("click", async () => {
       pair,
       digits,
       intervalSeconds,
+      refreshSeconds,
+      balanceSelector,
       enabled: $("enabled").checked
     });
-    setStatus(`已保存（每 ${intervalSeconds} 秒采集）。正在立即采集一次…`, "ok");
+    setStatus(`已保存（每 ${intervalSeconds} 秒采集，每 ${refreshSeconds || "∞"} 秒刷新页面）。正在立即采集一次…`, "ok");
     chrome.runtime.sendMessage({ type: "poll-now" }, (result) => {
-      if (result && result.ok) setStatus(`已保存并上传成功：${result.pair} ${formatRate(result.rate, digits)}`, "ok");
+      if (result && result.ok) setStatus(`已保存并上传成功：${result.pair} ${formatRate(result.rate, digits)}${result.balance ? " · 余额 " + result.balance : " · 未识别到余额"}`, "ok");
       else if (result) setStatus(`已保存，但本次上传失败：${result.error}`, "err");
       else setStatus("已保存。", "ok");
     });
@@ -113,7 +128,7 @@ $("test").addEventListener("click", async () => {
     }
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.detail || `latest HTTP ${response.status}`);
-    setStatus(`连接正常：${body.pair} ${formatRate(body.rate, digits)}（${body.age_seconds}s 前）`, "ok");
+    setStatus(`连接正常：${body.pair} ${formatRate(body.rate, digits)}（${body.age_seconds}s 前）${body.balance ? " · 余额 " + body.balance : ""}`, "ok");
   } catch (error) {
     setStatus(`连接失败：${error.message || error}`, "err");
   }
