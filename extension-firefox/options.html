@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Rate Uploader 设置</title>
+  <style>
+    body { max-width: 640px; margin: 32px auto; padding: 0 20px; font: 14px/1.6 "Segoe UI", system-ui, sans-serif; color: #111827; }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    .hint { color: #6b7280; margin: 0 0 24px; }
+    label { display: block; margin: 14px 0 6px; font-weight: 600; }
+    input[type="text"], input[type="password"], input[type="number"] { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    .row { display: flex; gap: 10px; align-items: center; margin-top: 18px; }
+    button { padding: 9px 16px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 14px; cursor: pointer; }
+    button.secondary { background: #4b5563; }
+    #status { margin-top: 16px; color: #374151; white-space: pre-wrap; }
+    .ok { color: #047857; }
+    .err { color: #b91c1c; }
+    .box { margin-top: 24px; padding: 14px 16px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; color: #4b5563; }
+  </style>
+</head>
+<body>
+  <h1>Rate Uploader 设置</h1>
+  <p class="hint">先在 Firefox 登录 Flowmore 并常驻汇率页面，然后填写 NAS 服务地址。插件定时读取页面汇率与总余额并上传，同时定期刷新页面防止登录过期。</p>
+
+  <label for="serverUrl">NAS 服务地址</label>
+  <input id="serverUrl" type="text" placeholder="http://192.168.1.10:8000" autocomplete="off">
+
+  <label for="token">上传 Token（与服务端 INGEST_TOKEN 一致）</label>
+  <input id="token" type="password" autocomplete="off">
+
+  <label for="pair">币种对（留空则自动读取页面）</label>
+  <input id="pair" type="text" placeholder="USD_CNY" autocomplete="off">
+
+  <label for="digits">显示小数位（1-6）</label>
+  <input id="digits" type="number" min="1" max="6" step="1" value="3">
+
+  <label for="intervalSeconds">采集间隔（秒，最小 30）</label>
+  <input id="intervalSeconds" type="number" min="30" max="86400" step="5" value="60">
+
+  <label for="refreshSeconds">页面自动刷新间隔（秒，0 = 关闭）</label>
+  <input id="refreshSeconds" type="number" min="0" max="86400" step="60" value="600">
+
+  <label for="balanceSelector">余额 CSS 选择器（可选，自动识别失败时填写）</label>
+  <input id="balanceSelector" type="text" placeholder="例如 .balance-amount" autocomplete="off">
+
+  <label><input id="enabled" type="checkbox"> 启用定时上传</label>
+
+  <div class="row">
+    <button id="save">保存并授权</button>
+    <button id="test" class="secondary">测试连接</button>
+  </div>
+  <div id="status"></div>
+
+  <div class="box">
+    <strong>说明</strong><br>
+    1. 插件只读取页面已渲染的文字，不会额外调用 PingPong 接口。<br>
+    2. Token 只保存在本机 Firefox 存储中，不写进插件代码。<br>
+    3. 如果服务端使用自签 HTTPS，请先在浏览器中信任该证书。<br>
+    4. 浏览器角标最多显示 4 个字符，放不下时会自动四舍五入（如 6.6696 → 6.67）；完整精度请在弹窗和悬停提示中查看。<br>
+    5. 采集间隔最小 30 秒（Firefox 限制）；保存后立即生效，无需重启浏览器。<br>
+    6. 页面刷新默认 10 分钟一次，用于保持登录态；设为 0 可关闭。刷新会重新加载该标签页。<br>
+    7. 余额默认从「总余额 / 可用金额」文字或含 balance 的元素自动识别；识别不到时，在上方填写具体的 CSS 选择器。
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

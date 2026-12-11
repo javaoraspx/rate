@@ -51,10 +51,11 @@ jobs:
           & $iscc "/DAPP_VERSION=$env:APP_VERSION" "desktop\installer\RateMonitor.iss"
           Get-ChildItem desktop\installer-output
 
-      - name: Package extension
+      - name: Package extensions
         shell: pwsh
         run: |
           Compress-Archive -Path extension\* -DestinationPath "desktop\installer-output\RateMonitor-Extension-v$env:APP_VERSION.zip" -Force
+          Compress-Archive -Path extension-firefox\* -DestinationPath "desktop\installer-output\RateMonitor-Firefox-Extension-v$env:APP_VERSION.zip" -Force
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -68,3 +69,4 @@ jobs:
           files: |
             desktop/installer-output/RateMonitor-Setup-v${{ env.APP_VERSION }}.exe
             desktop/installer-output/RateMonitor-Extension-v${{ env.APP_VERSION }}.zip
+            desktop/installer-output/RateMonitor-Firefox-Extension-v${{ env.APP_VERSION }}.zip

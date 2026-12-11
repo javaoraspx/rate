@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "PingPong Rate Uploader (Firefox)",
+  "version": "1.4.5",
+  "description": "定时读取 Flowmore 页面汇率与余额并上传到自建 NAS 服务，定期刷新页面保持登录。",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "rate-uploader@javaoraspx.github.io",
+      "strict_min_version": "109.0"
+    }
+  },
+  "permissions": ["alarms", "storage", "tabs", "scripting"],
+  "host_permissions": ["https://flowmore.pingpongx.com/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": false
+  },
+  "action": {
+    "default_title": "PingPong Rate Uploader",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html"
+}

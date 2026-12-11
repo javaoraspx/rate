@@ -78,12 +78,29 @@ Redis 键：`pingpong:rate:USD_CNY`（最新值）、`:meta`、`:history`（Stre
 
 插件只读取页面已渲染文字：汇率取 `.inverse-rate-text` / `.rate-p` 里的 `1 USD ≈ 6.6433 CNY`；余额从「总余额 / 可用金额 / 余额」文字或含 `balance` 的元素中识别，识别不到时在设置里填 CSS 选择器。默认每 60 秒上传一次汇率与余额，每 10 分钟刷新标签页保持登录；不会调用 PingPong 的接口。Chrome 角标最多 4 个字符，放不下时自动四舍五入（6.6696 → 6.67），完整精度看弹窗和悬停提示。
 
+### Firefox 插件
+
+Chrome 版用的是 MV3 service worker + `chrome.*`（Promise）API，不能直接装进 Firefox。项目提供独立目录 `extension-firefox/`，功能与 Chrome 版完全一致（采集汇率与余额、角标、采集间隔、页面刷新、设置精度、余额选择器），只针对 Firefox 做了三处适配：
+
+- 用 `browser.*` Promise API（Firefox 原生命名空间）。
+- 后台用 Firefox 支持的 `background.scripts` 事件页（而非 service worker）。
+- manifest 带 `browser_specific_settings.gecko.id`，便于固定扩展 ID 和更新。
+
+安装方式（开发者临时加载）：
+
+1. 地址栏打开 `about:debugging` → “此 Firefox” → “临时加载附加组件”。
+2. 选择 `extension-firefox/manifest.json`。
+3. 点插件图标 → 设置，填写 NAS 地址与 Token（配置项与 Chrome 版相同）。
+4. 保持 Firefox 登录 Flowmore，并常驻 `https://flowmore.pingpongx.com/main`。
+
+说明：临时加载的插件在浏览器重启后需重新加载。若要永久安装/自动更新，需将 `extension-firefox/` 提交到 Mozilla AMO 签名后再安装；未签名的 xpi 只能在 Firefox Developer Edition / Nightly（或设置 `xpinstall.signatures.required = false`）中安装。Release 里提供打包好的 `RateMonitor-Firefox-Extension-v<版本>.zip`，解压后按上述方式加载 `manifest.json` 即可。
+
 ## 3. Windows 托盘程序
 
 安装包从 GitHub Releases 下载：
 
 ```
-RateMonitor-Setup-v1.4.4.exe
+RateMonitor-Setup-v1.4.5.exe
 ```
 
 新版桌面程序用 C# WinForms 编写，目标框架 .NET Framework 4.8（Windows 10/11 自带），不再需要 PyInstaller 打包 Python 运行时，安装包从约 50 MB 降到几 MB。
@@ -111,14 +128,15 @@ RateMonitor-Setup-v1.4.4.exe
 打 tag 触发 GitHub Actions（在 GitHub 的 Windows runner 上构建，不在本地编译）：
 
 ```bash
-git tag v1.4.4
-git push origin v1.4.4
+git tag v1.4.5
+git push origin v1.4.5
 ```
 
 产物：
 
-- `RateMonitor-Setup-v1.4.4.exe`（Inno Setup 安装包）
-- `RateMonitor-Extension-v1.4.4.zip`（插件打包）
+- `RateMonitor-Setup-v1.4.5.exe`（Inno Setup 安装包）
+- `RateMonitor-Extension-v1.4.5.zip`（Chrome 插件打包）
+- `RateMonitor-Firefox-Extension-v1.4.5.zip`（Firefox 插件打包）
 
 版本号来自 tag；`desktop/Properties/AssemblyInfo.cs` 由工作流自动写入。安装包命名固定为 `RateMonitor-Setup-v<版本>.exe`，桌面程序的更新检查按这个前缀查找资产。
 
