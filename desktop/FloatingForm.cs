@@ -250,6 +250,7 @@ namespace RateMonitor
             _rateLabel = new Label
             {
                 Text = "--",
+                AutoSize = false,
                 Location = new Point(12, 3),
                 Size = new Size(sideWidth, 30),
                 ForeColor = Color.White,
@@ -259,6 +260,7 @@ namespace RateMonitor
             _balanceLabel = new Label
             {
                 Text = "余额 --",
+                AutoSize = false,
                 Location = new Point(Width - 12 - sideWidth, 3),
                 Size = new Size(sideWidth, 30),
                 ForeColor = Color.FromArgb(156, 163, 175),
@@ -357,24 +359,23 @@ namespace RateMonitor
         private void FitLabel(Label label, string text, float baseSize, FontStyle style, Color color)
         {
             label.Text = text;
-            float available = Math.Max(10F, label.ClientSize.Width - 4F);
+            // Label 默认用 GDI（TextRenderer）渲染，测量也必须用 TextRenderer，
+            // 否则 Graphics.MeasureString(GDI+) 的宽度偏大，会误判为放不下而过度缩小。
+            float available = Math.Max(10F, label.ClientSize.Width - 2F);
             float size = baseSize;
             Font previous = label.Font;
             Font chosen = null;
-            using (Graphics g = label.CreateGraphics())
+            while (size > 7F)
             {
-                while (size > 7F)
+                Font candidate = new Font("Segoe UI", size, style);
+                Size measured = TextRenderer.MeasureText(text, candidate, Size.Empty, TextFormatFlags.NoPadding);
+                if (measured.Width <= available)
                 {
-                    Font candidate = new Font("Segoe UI", size, style);
-                    SizeF measured = g.MeasureString(text, candidate);
-                    if (measured.Width <= available)
-                    {
-                        chosen = candidate;
-                        break;
-                    }
-                    candidate.Dispose();
-                    size -= 0.5F;
+                    chosen = candidate;
+                    break;
                 }
+                candidate.Dispose();
+                size -= 0.5F;
             }
             if (chosen == null) chosen = new Font("Segoe UI", 7F, style);
             label.Font = chosen;
