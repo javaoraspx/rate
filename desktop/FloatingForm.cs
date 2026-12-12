@@ -219,7 +219,6 @@ namespace RateMonitor
 
         private readonly Label _rateLabel;
         private readonly Label _balanceLabel;
-        private readonly Label _closeButton;
         private readonly ContextMenuStrip _menu;
         private readonly ToolStripMenuItem _topMostItem;
         private readonly Timer _keepAliveTimer;
@@ -245,12 +244,14 @@ namespace RateMonitor
 
             MakeRounded();
 
-            // 汇率与余额同一行，窗口高度从 64 压到 36。
+            // 汇率靠左、余额靠右，各占一半；去掉关闭按钮，用右键菜单隐藏。
+            // 留 12px 左右边距，中间无分隔；高度保持 36。
+            int sideWidth = (Width - 24) / 2;
             _rateLabel = new Label
             {
                 Text = "--",
                 Location = new Point(12, 3),
-                Size = new Size(88, 30),
+                Size = new Size(sideWidth, 30),
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 16F, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleLeft
@@ -258,24 +259,12 @@ namespace RateMonitor
             _balanceLabel = new Label
             {
                 Text = "余额 --",
-                Location = new Point(100, 4),
-                Size = new Size(104, 28),
+                Location = new Point(Width - 12 - sideWidth, 3),
+                Size = new Size(sideWidth, 30),
                 ForeColor = Color.FromArgb(156, 163, 175),
-                Font = new Font("Segoe UI", 9F),
-                TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true
+                Font = new Font("Segoe UI", 11F),
+                TextAlign = ContentAlignment.MiddleRight
             };
-            _closeButton = new Label
-            {
-                Text = "×",
-                Location = new Point(Width - 24, 3),
-                Size = new Size(18, 18),
-                ForeColor = Color.FromArgb(156, 163, 175),
-                Font = new Font("Segoe UI", 13F, FontStyle.Bold),
-                TextAlign = ContentAlignment.MiddleCenter,
-                Cursor = Cursors.Hand
-            };
-            _closeButton.Click += (sender, args) => HidePanel();
 
             _menu = new ContextMenuStrip();
             _menu.Items.Add("历史图表", null, (sender, args) =>
@@ -300,7 +289,6 @@ namespace RateMonitor
 
             Controls.Add(_rateLabel);
             Controls.Add(_balanceLabel);
-            Controls.Add(_closeButton);
 
             AttachDrag(this);
             foreach (Control control in Controls)
@@ -343,7 +331,7 @@ namespace RateMonitor
         {
             control.MouseDown += (sender, args) =>
             {
-                if (args.Button != MouseButtons.Left || control == _closeButton) return;
+                if (args.Button != MouseButtons.Left) return;
                 _dragging = true;
                 _dragOffset = new Point(args.X, args.Y);
             };
@@ -364,12 +352,44 @@ namespace RateMonitor
                 SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
 
+        // 让单行文字在给定宽度内完整显示：从基准字号往下缩，直到测得宽度不超过可用宽度。
+        // 这样 5、6 位小数或较长余额都不会被裁掉末尾。
+        private void FitLabel(Label label, string text, float baseSize, FontStyle style, Color color)
+        {
+            label.Text = text;
+            float available = Math.Max(10F, label.ClientSize.Width - 4F);
+            float size = baseSize;
+            Font previous = label.Font;
+            Font chosen = null;
+            using (Graphics g = label.CreateGraphics())
+            {
+                while (size > 7F)
+                {
+                    Font candidate = new Font("Segoe UI", size, style);
+                    SizeF measured = g.MeasureString(text, candidate);
+                    if (measured.Width <= available)
+                    {
+                        chosen = candidate;
+                        break;
+                    }
+                    candidate.Dispose();
+                    size -= 0.5F;
+                }
+            }
+            if (chosen == null) chosen = new Font("Segoe UI", 7F, style);
+            label.Font = chosen;
+            label.ForeColor = color;
+            if (previous != null) previous.Dispose();
+        }
+
         public void UpdateData(decimal rate, string pair, string balance, int digits, bool reliable)
         {
             string format = "0." + new string('0', digits < 1 || digits > 6 ? 3 : digits);
             // 数据超过 60 秒视为不可靠，汇率与余额都显示 --，避免误导。
-            _rateLabel.Text = reliable ? rate.ToString(format, CultureInfo.InvariantCulture) : "--";
-            _balanceLabel.Text = !reliable || string.IsNullOrEmpty(balance) ? "余额 --" : "余额 " + balance;
+            string rateText = reliable ? rate.ToString(format, CultureInfo.InvariantCulture) : "--";
+            string balanceText = !reliable || string.IsNullOrEmpty(balance) ? "余额 --" : "余额 " + balance;
+            FitLabel(_rateLabel, rateText, 16F, FontStyle.Bold, Color.White);
+            FitLabel(_balanceLabel, balanceText, 11F, FontStyle.Regular, Color.FromArgb(156, 163, 175));
         }
 
         protected override void Dispose(bool disposing)

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PingPong Rate Uploader (Firefox)",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "description": "定时读取 Flowmore 页面汇率与余额并上传到自建 NAS 服务，定期刷新页面保持登录。",
   "browser_specific_settings": {
     "gecko": {
